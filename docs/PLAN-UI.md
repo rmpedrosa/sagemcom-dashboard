@@ -571,17 +571,18 @@ Table, Drawer, Dialog, Toast con Deshacer, Skeleton/Empty/Error, paleta de coman
 
 ---
 
-## 10. Decisiones que necesito de ti
+## 10. Decisiones tomadas (16‑dic‑2026)
 
-Nuevas:
-1. **Perfiles de NextDNS:** ¿cuántos tienes y cuál es el de la red? ¿El móvil y la tablet usan el mismo perfil que la red o uno distinto cada uno?
-2. **Sonda de solo lectura (B0):** ¿puedes ejecutar `scripts/nextdns_probe.py` con tu clave y pegarme la salida? No imprime claves ni tokens.
-3. **Escenas (B5):** ¿las quieres desde el principio o se dejan para el final?
-4. **Clave de la API:** ¿en `.env` junto a las credenciales del router (recomendado) o editable desde el panel?
+| # | Decisión | Estado |
+|---|---|---|
+| 1 | **Perfiles de NextDNS:** hay dos. El panel soporta uno o varios, así que no condiciona nada; si más adelante se pasa a uno solo, no hay que cambiar el diseño. | Cerrada |
+| 2 | **Stack:** Preact + htm + signals sin build, con los archivos versionados en el repo. | Aceptada por defecto (Rodrigo no tiene preferencia técnica; revisable en la fase 2) |
+| 3 | **Modo edición (✎):** se elimina y lo sustituye un panel de Apariencia (claro/oscuro/auto y densidad). | Sí |
+| 4 | **Dirección visual:** «Recorrido de la señal» con nodo DNS y un solo acento azul‑verdoso, sin violeta; se confirma con tres maquetas en la fase 1. | Sí |
+| 5 | **Móvil:** el servidor no se abre a la red; 390 px es solo ventana estrecha. | Sí |
+| 6 | **Por dónde empezar:** Dispositivos con la ficha unificada. | Sí |
+| 7 | **Escenas (B5):** al final, solo si sobra tiempo. | Sí |
+| 8 | **Clave de NextDNS:** en `.env`, nunca en el navegador. | Sí |
+| 9 | **Sonda de solo lectura:** escrita (`scripts/nextdns_probe.py`, con tests). La ejecuta Rodrigo con su clave **más adelante** y pega la salida. | Pendiente de ejecutar |
 
-Pendientes de antes:
-5. **Stack:** ¿Preact + htm sin build (recomendado) u otra opción de la tabla 1.1?
-6. **Modo edición** (textos y colores editables en la UI): ¿lo dejamos fuera y lo sustituimos por Apariencia sencilla (recomendado)?
-7. **Dirección visual:** ¿te vale partir de *Recorrido de la señal* con acento azul‑verdoso?
-8. **Acceso desde el móvil:** ¿lo abres alguna vez desde el móvil (obligaría a `--host 0.0.0.0`, que el README desaconseja sin login)?
-9. **Orden:** ¿empezamos por Dispositivos (recomendado) o por Inicio?
+**Qué bloquea y qué no la sonda:** el diseño visual, las fundaciones y la parte del router no dependen de ella. Lo único que espera a la salida de la sonda es fijar el modelo de datos de NextDNS (emparejamiento de dispositivos, uso de `setup.ipv4` frente a Linked IP, `dnsRebinding` con nombres locales). Hasta entonces la fase B trabaja contra el simulador.
