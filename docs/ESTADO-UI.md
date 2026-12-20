@@ -31,7 +31,7 @@ Con datos de ejemplo **nunca** se escribe en el router (p. ej. «Usar NextDNS en
 
 ## Pendiente
 
-1. **Backend NextDNS** (aditivo): `nextdns/client.py` (proxy con `X-Api-Key` desde `.env`, límites de 300/60 por minuto, `200` con `errors[]`), `nextdns/mock.py`, `app/dns.py` con las rutas que usa `dns-demo.js`, y `app/dns_health.py`. Antes, que el usuario ejecute `scripts/nextdns_probe.py` con su clave.
+1. **Backend NextDNS: escrito, sin probar con tu cuenta.** `nextdns/client.py` y `app/dns.py` (con pruebas con un cliente simulado). Para activarlo, pon `NEXTDNS_API_KEY` (y `NEXTDNS_PROFILE` con el id del perfil de la red) en `.env`; sin clave todo sigue con datos de ejemplo. Falta contrastarlo con la salida real de `scripts/nextdns_probe.py`: control parental, acceso compartido y escritura de IP vinculada. Plan original (aditivo): `nextdns/client.py` (proxy con `X-Api-Key` desde `.env`, límites de 300/60 por minuto, `200` con `errors[]`), `nextdns/mock.py`, `app/dns.py` con las rutas que usa `dns-demo.js`, y `app/dns_health.py`. Antes, que el usuario ejecute `scripts/nextdns_probe.py` con su clave.
 2. Consultas en directo reales (SSE de NextDNS) en Actividad > Directo.
 3. Grupos de dispositivos (`/api/extras/groups`) en la tabla y en el inspector.
 4. Wi‑Fi: escaneo de canales, filtro MAC y horario por red (hay API, falta pantalla).
