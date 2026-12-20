@@ -9,7 +9,7 @@ import { useMe } from "./auth.js";
 
 // Acción que hace falta para ver cada pantalla (si no la tienes, no aparece en el menú)
 const PAGE_NEEDS = { inicio: "red.ver", dispositivos: "dispositivos.ver", actividad: "actividad.ver_todo", conexion: "red.ver", dns: "dns.ver_config",
-  wifi: "wifi.ver", seguridad: "red.ver", telefono: "telefono.ver", avisos: "avisos.ver", automatizaciones: "auto.ver", diagnostico: "diagnostico.ejecutar", mantenimiento: "diagnostico.ver" };
+  wifi: "wifi.ver", seguridad: "red.ver", telefono: "telefono.ver", avisos: "avisos.ver", automatizaciones: "auto.ver", diagnostico: "diagnostico.ejecutar", mantenimiento: "diagnostico.ver", usuarios: "usuarios.admin" };
 export const pageAllowed = (can, id) => can(PAGE_NEEDS[id]);
 
 export function Rail({ page }) {

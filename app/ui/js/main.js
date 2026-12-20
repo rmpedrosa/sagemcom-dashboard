@@ -19,6 +19,7 @@ const loaders = {
   automatizaciones: () => import("./pages/automatizaciones.js"),
   diagnostico: () => import("./pages/diagnostico.js"),
   mantenimiento: () => import("./pages/mantenimiento.js"),
+  usuarios: () => import("./pages/usuarios.js"),
 };
 const modules = {};
 

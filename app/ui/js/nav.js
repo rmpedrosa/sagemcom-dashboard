@@ -20,6 +20,7 @@ export const GROUPS = [
   { title: "Sistema", items: [
     { id: "diagnostico", label: "Diagnóstico", icon: "terminal", key: "o" },
     { id: "mantenimiento", label: "Mantenimiento", icon: "sliders", key: "m" },
+    { id: "usuarios", label: "Usuarios", icon: "users", key: "r" },
   ] },
 ];
 export const PAGES = GROUPS.flatMap((g) => g.items.map((i) => ({ ...i, group: g.title })));

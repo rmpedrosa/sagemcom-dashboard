@@ -1,6 +1,6 @@
 # Plan: usuarios, permisos, login y HTTPS
 
-Estado: **fases 1 y 2 construidas** (§10 y §13) (login, sesiones, puerta única, dos administradores; ver sección 10). Permisos finos, HTTPS y usuarios adicionales siguen sin programar. Decisiones de base en `IDEAS-PENDIENTES.md`
+Estado: **fases 1, 2 y 3 construidas** (§10, §13 y §14) (login, sesiones, puerta única, dos administradores; ver sección 10). Permisos finos, HTTPS y usuarios adicionales siguen sin programar. Decisiones de base en `IDEAS-PENDIENTES.md`
 (usuarios locales, argon2, cookie firmada, sin servicios externos, sin passkeys, CA local).
 
 ## 1. Fases (cada una se puede usar sola)
@@ -137,3 +137,12 @@ Los permisos tienen que ser tan finos como haga falta. Por eso **grupo, propieta
 - Interfaz: el menú solo muestra las pantallas permitidas, cambio de contraseña obligatorio en un diálogo que no se puede cerrar.
 - **Limitaciones conocidas:** hay pantallas que piden varios datos a la vez (p. ej. Inicio) y con permisos mínimos mostrarán algún bloque en error en vez de ocultarlo; `/api/parental`, vínculos, lotes y exportar exigen permiso sobre **todos** los aparatos; el filtrado por aparato solo afecta a `/api/hosts` (historial de actividad por aparato queda para más adelante); el modo «aparato simulado» del padre aún no existe.
 - Falta (fase 3): pantalla «Usuarios» con editor de concesiones y matriz «qué puede hacer», aviso al crear usuario, registro visible.
+
+## 14. Fase 3 — pantalla «Usuarios» (hecho, 20/12/2026)
+Modo de diseño: Panel (criterios de la skill `diseno-interfaces`: filas de 32/48 px, 13–14 px, sin sombras salvo capas flotantes, estados con icono + texto, esqueletos, etiquetas con tooltip, mayúscula solo al principio).
+- `/usuarios`: lista (rol, estado, último acceso) con menú por fila, **Nuevo usuario** (contraseña provisional generada, plantilla de partida) y pestaña **Registro** (cambios y denegaciones).
+- `/usuarios/{nombre}/permisos`: lista de concesiones (permite/deniega, acciones, sobre qué, excepciones) y editor con acciones agrupadas por zona y buscador, riesgo alto señalado, selector por propietario, grupo o aparato y «Excepto…»; plantillas que copian.
+- `/usuarios/{nombre}/efectivo`: matriz aparato × acción y tabla general, con el permiso que decide cada celda.
+- `/usuarios/{nombre}/cuenta`: nombre visible, rol, activar/desactivar, pedir cambio de contraseña, restablecer, cerrar sesiones, borrar.
+- Revisión de lo nuevo: los diálogos largos ahora tienen scroll propio y botones fijos abajo (arreglo común a todos); las tablas anchas se desplazan en móvil sin desbordar la página; campos con `name`, sin corrector y con `enterkeyhint`.
+- Solo visible para administradores (el menú lo oculta y la API lo exige).

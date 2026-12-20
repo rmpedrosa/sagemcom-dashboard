@@ -142,10 +142,10 @@ function useTrap(onClose) {
   }, []);
   return ref;
 }
-export function Dialog({ title, onClose, children, actions }) {
+export function Dialog({ title, onClose, children, actions, wide }) {
   const ref = useTrap(onClose);
   return html`<div class="dialog-wrap" onMouseDown=${(e) => e.target === e.currentTarget && onClose()}>
-    <div class="dialog" role="dialog" aria-modal="true" aria-label=${title} ref=${ref}>
+    <div class=${`dialog ${wide ? "wide" : ""}`} role="dialog" aria-modal="true" aria-label=${title} ref=${ref}>
       <h2>${title}</h2><div class="stack-s">${children}</div>
       ${actions && html`<div class="form-actions">${actions}</div>`}</div></div>`;
 }
