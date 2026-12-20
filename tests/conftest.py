@@ -12,6 +12,9 @@ os.environ["DB_PATH"] = str(_tmp / "test.sqlite3")
 shutil.copy(Path(__file__).parent.parent / "automations.example.json", _tmp / "automations.json")
 os.environ["AUTOMATIONS_FILE"] = str(_tmp / "automations.json")
 os.environ["COLLECT_INTERVAL"] = "3600"
+# Los tests de siempre no inician sesión; test_auth.py activa el acceso protegido
+os.environ["AUTH_DISABLED"] = "1"
+os.environ["ALLOWED_HOSTS"] = "testserver"
 # Nunca leer ni escribir el .env real del proyecto desde los tests
 os.environ["ENV_FILE"] = str(_tmp / "test.env")
 sys.path.insert(0, str(Path(__file__).parent.parent))

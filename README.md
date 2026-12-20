@@ -29,6 +29,9 @@ responda y abre el navegador. "Detener Router Dashboard" ejecuta `detener.ps1`. 
 > cualquiera en tu LAN podría cambiar la Wi‑Fi, abrir puertos o restablecer el router.
 > Las automatizaciones, horarios de Wi‑Fi, bloqueos temporales y avisos solo funcionan mientras el servidor está encendido.
 
+## Acceso
+El panel pide usuario y contraseña. Hay dos cuentas de administrador (`rodrigo` y `admin`): la primera vez que entras en cada una eliges su contraseña, **desde el propio PC**. Si la pierdes: `python -m app.auth set-password NOMBRE` en el PC. Detalles en `docs/PLAN-AUTH.md`.
+
 ## Interfaz nueva
 
 La interfaz (`app/ui/`, Preact + htm sin paso de compilación) agrupa todo en 12 pantallas con un menú lateral:

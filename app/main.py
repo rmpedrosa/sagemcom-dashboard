@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 
 from sagemcom import SagemcomError
 
-from . import automations, devices, history, network, router
+from . import auth, automations, devices, history, network, router
 from . import wifi as wifi_mod
 from .expert import api as expert_api
 from .network import api as network_api
@@ -39,6 +39,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Sagemcom Dashboard", lifespan=lifespan)
+app.include_router(auth.api)
 app.include_router(expert_api)
 app.include_router(network_api)
 app.include_router(wifi_advanced_api)
@@ -50,6 +51,9 @@ app.include_router(system.api)
 app.include_router(notify.api)
 app.include_router(dns.api)
 app.include_router(ui_custom.api)
+
+
+app.middleware("http")(auth.gate)  # la última en registrarse es la primera en ejecutarse
 
 
 @app.middleware("http")

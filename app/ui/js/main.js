@@ -1,7 +1,7 @@
 import { html, render, useState, useEffect } from "./lib.js";
 import { useRoute, PAGES } from "./nav.js";
 import { ui } from "./store.js";
-import { Rail, Topbar, Palette, Appearance, Shortcuts, useGlobalKeys } from "./shell.js";
+import { Rail, Topbar, Palette, Appearance, Account, Shortcuts, useGlobalKeys } from "./shell.js";
 import { Overlays, Skel, ErrorState } from "./ui.js";
 
 const loaders = {
@@ -45,8 +45,16 @@ class Boundary extends (await import("preact")).Component {
   }
 }
 
+function Gate({ route }) {
+  // /entrar no lleva menú ni datos; el resto necesita sesión (el servidor ya redirige, esto cubre una sesión que caduca con la pestaña abierta)
+  const [Login, setLogin] = useState(null);
+  useEffect(() => { import("./pages/entrar.js").then((m) => setLogin(() => m.default)); }, []);
+  return Login ? html`<${Login} next=${route.query.get("next")} />` : null;
+}
+
 function App() {
   const route = useRoute();
+  if (route.page === "entrar") return html`<${Gate} route=${route} />`;
   const s = ui.use();
   useGlobalKeys();
   useEffect(() => { if (s.navOpen) { const f = (e) => e.key === "Escape" && ui.set({ navOpen: false }); document.addEventListener("keydown", f); return () => document.removeEventListener("keydown", f); } }, [s.navOpen]);
@@ -54,7 +62,7 @@ function App() {
     <${Rail} page=${route.page} /><div class="scrim" onClick=${() => ui.set({ navOpen: false })}></div>
     <div class="main"><${Topbar} />
       <main id="main" class="content" tabindex="-1"><${Boundary} k=${route.page}><${Page} route=${route} key=${route.page} /><//></main></div>
-    <${Palette} /><${Appearance} /><${Shortcuts} /><${Overlays} /></div>`;
+    <${Palette} /><${Appearance} /><${Account} /><${Shortcuts} /><${Overlays} /></div>`;
 }
 
 render(html`<${App} />`, document.getElementById("app"));

@@ -29,7 +29,7 @@ if (location.hash.startsWith("#/")) history.replaceState(null, "", location.hash
 
 export function parse() {
   const parts = location.pathname.split("/").filter(Boolean).map(decodeURIComponent);
-  const page = PAGES.some((x) => x.id === parts[0]) ? parts[0] : "inicio";
+  const page = parts[0] === "entrar" ? "entrar" : PAGES.some((x) => x.id === parts[0]) ? parts[0] : "inicio";
   return { page, sub: parts[1] || null, rest: parts.slice(2), query: new URLSearchParams(location.search) };
 }
 const listeners = new Set();

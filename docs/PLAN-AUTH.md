@@ -1,6 +1,6 @@
 # Plan: usuarios, permisos, login y HTTPS
 
-Estado: **solo plan, nada programado**. Decisiones de base en `IDEAS-PENDIENTES.md`
+Estado: **fase 1 construida** (login, sesiones, puerta única, dos administradores; ver sección 10). Permisos finos, HTTPS y usuarios adicionales siguen sin programar. Decisiones de base en `IDEAS-PENDIENTES.md`
 (usuarios locales, argon2, cookie firmada, sin servicios externos, sin passkeys, CA local).
 
 ## 1. Fases (cada una se puede usar sola)
@@ -93,3 +93,13 @@ Reenfoque:
 - Sin internet no hay avisos si se usa ntfy.sh; opción de servidor ntfy propio en la LAN (opcional).
 
 **Decidido (20/12):** se sigue con `ntfy.sh` (servidor global), para que los avisos lleguen también fuera de casa. Contrapartida aceptada: sin Internet en casa no sale el aviso de "Internet caído" hasta que vuelve. Como el tema es público en el servidor, usar siempre tema aleatorio largo y, para los canales sensibles (admin), token de acceso. Un servidor propio queda como opción futura.
+
+## 10. Fase 1 — hecho (20/12/2026)
+- `app/auth.py`: usuarios en SQLite, hash `argon2-cffi`, sesiones en servidor (token opaco, solo se guarda su SHA-256), cookie `sid` `HttpOnly` + `SameSite=Lax` (+`Secure` con HTTPS), caducidad deslizante (12 h; 30 días con «Recordarme»).
+- **Dos administradores independientes** desde el primer arranque: `rodrigo` y `admin` (emergencia), mismos permisos, sin contraseña. La primera vez que entra cada uno elige la suya (mín. 10 caracteres), **solo desde el propio PC (127.0.0.1)** para que nadie de la red pueda reclamar la cuenta.
+- Puerta única (`auth.gate`, middleware): sin sesión, `/api/*` da 401 y las pantallas redirigen a `/entrar?next=…`. Públicos: `/entrar`, login/setup y los ficheros estáticos. Un test recorre **todas** las rutas `/api/*` y falla si alguna queda sin proteger.
+- Defensas: bloqueo de cuenta tras 5 fallos (30 s, 60 s… hasta 15 min), límite por IP (20 fallos/10 min), mensaje de error único, comprobación de `Origin` en peticiones que escriben y de `Host` (anti DNS rebinding: solo localhost, IPs privadas y `ALLOWED_HOSTS`).
+- Cambiar contraseña desde el menú de cuenta cierra el resto de sesiones. Bloquear o desactivar una cuenta corta su sesión al instante.
+- Recuperación en el PC: `python -m app.auth list | set-password NOMBRE | unlock NOMBRE`.
+- `AUTH_DISABLED=1` desactiva la puerta (solo para pruebas; los tests la usan por defecto y `tests/test_auth.py` la activa).
+- Pendiente de esta fase: pantalla de administración de usuarios (fase 3), HTTPS (fase 4), permisos por acción (fase 2).

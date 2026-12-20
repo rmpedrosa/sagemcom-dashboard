@@ -2,8 +2,8 @@ import { html, useState, useEffect, useRef, useMemo } from "./lib.js";
 import { Icon } from "./icons.js";
 import { GROUPS, PAGES, go, href } from "./nav.js";
 import { useApi } from "./api.js";
-import { ui, setTheme, setDensity } from "./store.js";
-import { Button, IconButton, Pill, Segmented, Dialog, Kbd, Status } from "./ui.js";
+import { ui, setTheme, setDensity, toast } from "./store.js";
+import { Button, IconButton, Pill, Segmented, Dialog, Kbd, Status, Field, Banner } from "./ui.js";
 import { fmtUptime, norm } from "./format.js";
 
 export function Rail({ page }) {
@@ -30,6 +30,7 @@ export function Rail({ page }) {
 
 export function Topbar() {
   const status = useApi("/api/status", { every: 10000 });
+  const me = useApi("/api/auth/me");
   const s = ui.use();
   const online = status.data?.wan?.up;
   return html`<div class="topbar">
@@ -42,8 +43,39 @@ export function Topbar() {
     ${s.demoDns && html`<${Pill} tone="warn">NextDNS: datos de ejemplo<//>`}
     <span class="right"></span>
     <${Button} size="sm" icon="search" onClick=${() => ui.set({ palette: true })} aria-label="Buscar o ir a… (Control K)"><span class="hide-sm">Buscar o ir a… <${Kbd}>Ctrl K<//></span><//>
+    <${IconButton} icon="users" label=${me.data ? `Cuenta de ${me.data.user.display}` : "Cuenta"} onClick=${() => ui.set({ account: true })} />
     <${IconButton} icon=${s.theme === "dark" ? "moon" : s.theme === "light" ? "sun" : "sliders"} label="Apariencia" onClick=${() => ui.set({ appearance: true })} />
   </div>`;
+}
+
+export function Account() {
+  const s = ui.use();
+  const me = useApi("/api/auth/me", { enabled: s.account });
+  const [v, setV] = useState({ current: "", next: "", again: "" });
+  const [err, setErr] = useState("");
+  if (!s.account) return null;
+  const close = () => { ui.set({ account: false }); setV({ current: "", next: "", again: "" }); setErr(""); };
+  const set = (k) => (e) => setV((x) => ({ ...x, [k]: e.target.value }));
+  const logout = async () => { await fetch("/api/auth/logout", { method: "POST" }); location.assign("/entrar"); };
+  const change = async () => {
+    setErr("");
+    if (v.next !== v.again) return setErr("Las dos contraseñas no coinciden");
+    const res = await fetch("/api/auth/password", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ current: v.current, new: v.next }) });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) return setErr(d.detail || `Error ${res.status}`);
+    toast("Contraseña cambiada; se han cerrado tus otras sesiones");
+    close();
+  };
+  const u = me.data?.user;
+  return html`<${Dialog} title="Tu cuenta" onClose=${close} actions=${html`<${Button} onClick=${close}>Cerrar<//>${me.data?.auth !== false && html`<${Button} onClick=${logout}>Cerrar sesión<//>`}`}>
+    <dl class="kv"><dt>Usuario</dt><dd>${u ? `${u.display} (${u.name})` : "—"}</dd><dt>Rol</dt><dd>${u?.role === "admin" ? "Administrador" : u?.role || "—"}</dd></dl>
+    ${me.data?.auth === false ? html`<${Banner} tone="warn">El acceso con contraseña está desactivado (AUTH_DISABLED).<//>` : html`
+      <b>Cambiar contraseña</b>
+      <${Field} label="Contraseña actual"><input class="input" type="password" autocomplete="current-password" value=${v.current} onInput=${set("current")} /><//>
+      <${Field} label="Contraseña nueva" hint="Al menos 10 caracteres"><input class="input" type="password" autocomplete="new-password" value=${v.next} onInput=${set("next")} /><//>
+      <${Field} label="Repite la nueva" error=${err}><input class="input" type="password" autocomplete="new-password" value=${v.again} onInput=${set("again")} /><//>
+      <div><${Button} kind="primary" disabled=${!v.current || !v.next} onClick=${change}>Cambiar contraseña<//></div>`}
+  <//>`;
 }
 
 export function Appearance() {

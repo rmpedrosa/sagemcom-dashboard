@@ -17,6 +17,11 @@ export async function api(path, { method = "GET", body, signal } = {}) {
     if (e.name === "AbortError") throw e;
     throw Object.assign(new Error("No se puede contactar con el panel. ¿Está el servidor encendido?"), { status: 0 });
   }
+  // Sesión caducada o cerrada: volver a la pantalla de entrada
+  if (res.status === 401 && !path.startsWith("/api/auth/")) {
+    if (location.pathname !== "/entrar") location.assign("/entrar?next=" + encodeURIComponent(location.pathname + location.search));
+    throw Object.assign(new Error("Sesión no iniciada"), { status: 401 });
+  }
   // Mientras no exista el backend de NextDNS, esas rutas usan datos de ejemplo (claramente marcados)
   if (res.status === 404 && path.startsWith("/api/dns")) {
     const demo = await import("./dns-demo.js");
