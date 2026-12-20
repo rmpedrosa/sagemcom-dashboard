@@ -38,3 +38,9 @@ Con datos de ejemplo **nunca** se escribe en el router (p. ej. «Usar NextDNS en
 5. Escenas («Modo noche», «Invitados») que combinan router y NextDNS.
 6. Pruebas automáticas del front (hoy se ha verificado a mano con Playwright) y revisión de accesibilidad con lector de pantalla.
 7. Retirar `app/static/` y `ui_custom.py` cuando la nueva UI se dé por buena.
+
+## Copias del router: exportar sí, importar pendiente (20/12/2026)
+- **Exportar**: ya está (Mantenimiento → «Contraseña y copias» → Descargar copia; `GET /api/maintenance/backup`, `getDownloadURI` sobre `VendorConfigFile[DEVICE_CONFIG]`).
+- **Importar/restaurar**: no es un XPath. En la web del router es una **subida de archivo** (multipart a `/cgi/upload`) más una llamada para aplicarla; no se ha implementado porque no se conoce el protocolo exacto ni se puede probar sin riesgo (una restauración mal hecha puede dejar el router sin red).
+- Siguiente paso: ejecutar `python scripts/router_restore_probe.py > restaurar.txt` en el PC (solo lectura, no escribe nada en el router ni incluye contraseñas) y pegar el resultado. Con eso se implementa la restauración con: copia automática previa, comprobación del archivo, confirmación escribiendo una frase y opción desactivada por defecto hasta probarla.
+- Aviso de «intruso de madrugada» retirado (20/12).

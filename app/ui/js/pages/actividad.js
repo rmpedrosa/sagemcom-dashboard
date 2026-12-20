@@ -69,7 +69,7 @@ function Eventos() {
       <${View} res=${ev} rows=${6}>${() => html`<${EventList} events=${list} empty="Sin eventos de este tipo." />`}<//><//>
     <${Panel} title="Informe de 7 días" desc=${rep.data ? `Con ${num(rep.data.coverage_hours)} h de datos guardados` : ""}><${View} res=${rep} rows=${5}>${(r) => html`<dl class="kv" style="margin:0;grid-template-columns:1fr auto">
       <dt>Descargado</dt><dd>${num(r.total_down_gb, 1)} GB</dd><dt>Subido</dt><dd>${num(r.total_up_gb, 1)} GB</dd><dt>Pico de bajada</dt><dd>${num(r.peak_down_mbps)} Mbit/s</dd>
-      <dt>Caídas de Internet</dt><dd>${r.outages}${r.downtime_min ? ` (${r.downtime_min} min)` : ""}</dd><dt>Aparatos nuevos</dt><dd>${r.new_devices.length}</dd><dt>Aparatos desconocidos de madrugada</dt><dd>${r.intruders.length}</dd>
+      <dt>Caídas de Internet</dt><dd>${r.outages}${r.downtime_min ? ` (${r.downtime_min} min)` : ""}</dd><dt>Aparatos nuevos</dt><dd>${r.new_devices.length}</dd>
       <dt>Fibra (mín / media / máx)</dt><dd class="mono">${num(r.fiber.min, 1)} / ${num(r.fiber.avg, 1)} / ${num(r.fiber.max, 1)} dBm</dd></dl>`}<//><//></div>`;
 }
 

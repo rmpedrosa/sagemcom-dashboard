@@ -85,7 +85,7 @@ filtro de aparatos). Todo es global, sin dueño. Se configura a mano en Avisos.
 Reenfoque:
 - **Separar destino de contenido.** Un *canal* = dónde llega (servidor, tema, token, silencio) y pertenece a un usuario. Los avisos son *suscripciones* del usuario a eventos, con su ámbito. Las plantillas, títulos y prioridades salen del código por defecto y solo se editan en "Avanzado".
 - **Cada usuario gestiona sus avisos**, solo de lo que tiene permiso de ver (`avisos.propios`); el admin ve todos los canales. Un aviso nunca revela un aparato fuera del ámbito del usuario.
-- **Categorías reducidas para el usuario normal**: aparato nuevo (de los suyos), solicitudes (resultado), Internet caído/recuperado. El resto (intruso, router, fibra, error, resumen) solo admin/tutor.
+- **Categorías reducidas para el usuario normal**: aparato nuevo (de los suyos), solicitudes (resultado), Internet caído/recuperado. El resto (router, fibra, error, resumen) solo admin/tutor.
 - **Nuevo evento `solicitud`** (nueva / aprobada / rechazada) dirigido a quien puede gestionarla o a quien la pidió.
 - **Tema ntfy generado por el panel** (aleatorio, con token) para no usar temas adivinables; botón "mostrar QR" para suscribirse desde el móvil.
 - **Privacidad**: los avisos al tutor y al hermano no mezclan temas; el tema del admin es distinto.

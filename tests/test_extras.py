@@ -34,17 +34,12 @@ def test_monitor_internet_and_router(client):
     assert _kinds(t0).count("router") == 2  # cae y vuelve, sin duplicados
 
 
-def test_monitor_fiber_and_intruder(client):
+def test_monitor_fiber(client):
     t0 = time.time()
     history.set_setting("fiber_alerted", None)
     extras.monitor({"up": True}, {"rx_dbm": -29.0}, [], now=datetime(2026, 10, 8, 12, 0))
     extras.monitor({"up": True}, {"rx_dbm": -29.5}, [], now=datetime(2026, 10, 8, 13, 0))  # una vez al día
     assert _kinds(t0).count("fiber") == 1
-    intruder = {"mac": "de:ad:be:ef:00:01", "name": "Desconocido", "ip": "192.168.1.66", "active": True}
-    extras.monitor({"up": True}, {"rx_dbm": -19}, [intruder], now=datetime(2026, 10, 8, 14, 0))  # de día: nada
-    extras.monitor({"up": True}, {"rx_dbm": -19}, [intruder], now=datetime(2026, 10, 9, 3, 0))
-    extras.monitor({"up": True}, {"rx_dbm": -19}, [intruder], now=datetime(2026, 10, 9, 3, 5))
-    assert _kinds(t0).count("intruder") == 1
 
 
 def test_groups(client):

@@ -2,8 +2,7 @@
 Bloque 5: extras que la web del router no tiene.
 
   - Vigilancia (se llama en cada muestra del recolector): caídas de Internet y del
-    router con su duración, señal de la fibra fuera de rango o empeorando, y aparatos
-    no reconocidos conectados de madrugada ("intrusos").
+    router con su duración y señal de la fibra fuera de rango o empeorando.
   - Grupos de dispositivos: bloquear / horario para varios a la vez.
   - Wi-Fi de invitados temporal: contraseña nueva, se enciende y se apaga sola.
   - Informe de los últimos días (y resumen semanal al móvil).
@@ -28,7 +27,6 @@ GUEST_ALIASES = {"2g": "WL_GUEST2G4", "5g": "WL_GUEST5G"}
 WORDS = ["sol", "mar", "luna", "rio", "pino", "flor", "nube", "roca", "lago", "sal", "miel", "faro",
          "isla", "ola", "copo", "gato", "lobo", "oso", "tigre", "zorro", "pato", "rana", "puma", "foca"]
 FIBER_MIN, FIBER_MAX = -27.0, -8.0
-INTRUDER_HOURS = range(0, 7)
 
 
 # ---- vigilancia (la llama el recolector en cada muestra) ----------------------------------------
@@ -73,20 +71,6 @@ def monitor(wan: dict, gpon: dict, hosts: list[dict], now: datetime | None = Non
         if problem:
             history.set_setting("fiber_alerted", today)
             history.add_event("fiber", problem, rx=f"{rx} dBm")
-
-    # Intrusos: aparatos no marcados como conocidos conectados de madrugada
-    if now.hour in INTRUDER_HOURS:
-        known = {mac for mac, d in history.devices().items() if d.get("known")}
-        alerted = history.get_setting("intruder_alerted", {}) or {}
-        changed = False
-        for h in hosts:
-            if h["active"] and h["mac"] and h["mac"] not in known and alerted.get(h["mac"]) != today:
-                alerted[h["mac"]] = today
-                changed = True
-                history.add_event("intruder", f"{h['name']} ({h['mac']}, {h['ip']}) conectado a las {now:%H:%M} y no está marcado como conocido",
-                                  mac=h["mac"], nombre=h["name"], ip=h["ip"], tipo=h.get("type", ""), conexion=h.get("interface", ""))
-        if changed:
-            history.set_setting("intruder_alerted", alerted)
 
 
 def monitor_unreachable(error: Exception, now: datetime | None = None):
@@ -247,7 +231,6 @@ def report(days: int = 7) -> dict:
         "outages": len(downs),
         "downtime_min": round(downtime / 60),
         "new_devices": [e["message"] for e in evs if e["kind"] == "new_device"],
-        "intruders": [e["message"] for e in evs if e["kind"] == "intruder"],
         "fiber": {"min": min(rx) if rx else None, "avg": round(statistics.mean(rx), 2) if rx else None,
                   "max": max(rx) if rx else None},
         "parental_events": sum(1 for e in evs if e["kind"] == "parental"),
