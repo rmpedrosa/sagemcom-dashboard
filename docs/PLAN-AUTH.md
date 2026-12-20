@@ -103,3 +103,12 @@ Reenfoque:
 - Recuperación en el PC: `python -m app.auth list | set-password NOMBRE | unlock NOMBRE`.
 - `AUTH_DISABLED=1` desactiva la puerta (solo para pruebas; los tests la usan por defecto y `tests/test_auth.py` la activa).
 - Pendiente de esta fase: pantalla de administración de usuarios (fase 3), HTTPS (fase 4), permisos por acción (fase 2).
+
+## 11. HTTPS — decidido (20/12/2026)
+- **mkcert** (sin dominio comprado, sin Caddy). uvicorn sirve TLS directamente (`--ssl-certfile/--ssl-keyfile`), así no hay otro programa en Windows.
+- **Nombre**: `router.internal` (propuesto; `.internal` está reservado para redes privadas; se evita `.local` por conflicto con mDNS). Se resuelve con una reescritura de NextDNS → IP fija del PC. Pendiente de confirmar el nombre.
+- Pasos (fase 4): instalar mkcert → `mkcert -install` (crea la CA local) → `mkcert router.internal <IP-del-PC> localhost 127.0.0.1` → `iniciar.ps1` arranca con el certificado y escucha en la IP de la LAN en el puerto 443 (o 8443) → añadir `router.internal` a `ALLOWED_HOSTS` → cookie `Secure` y HSTS (esto último, tras probar).
+- **Certificado raíz en cada aparato** (`rootCA.pem`, unos 5–6 aparatos): Windows/macOS (almacén de confianza), Android (instalar certificado de CA; el navegador lo acepta, algunas apps no), iPhone (instalar perfil y activar la confianza en Ajustes → Acerca de → Confianza de certificados). Se servirá desde una página `/ca` para descargar solo el `.pem` público.
+- **Seguridad de la CA**: `rootCA-key.pem` **nunca** sale del PC ni se sube a Git (cualquiera con esa clave podría emitir certificados válidos para los aparatos que confían en ella). Añadir a `.gitignore` y cortar permisos.
+- El certificado de mkcert caduca (≈2 años): aviso en el panel unos 30 días antes y comando para renovarlo.
+- Antes de abrir a la LAN: IP fija para el PC (reserva en el router), Windows Firewall solo en red privada y solo el puerto elegido.
