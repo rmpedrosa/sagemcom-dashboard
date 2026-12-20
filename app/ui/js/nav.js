@@ -24,21 +24,41 @@ export const GROUPS = [
 ];
 export const PAGES = GROUPS.flatMap((g) => g.items.map((i) => ({ ...i, group: g.title })));
 
+// Rutas limpias (/dispositivos/aa:bb:...). Los enlaces antiguos con «#/…» se convierten al cargar.
+if (location.hash.startsWith("#/")) history.replaceState(null, "", location.hash.slice(1));
+
 export function parse() {
-  const raw = location.hash.replace(/^#\/?/, "");
-  const [p, q] = raw.split("?");
-  const parts = p.split("/").filter(Boolean).map(decodeURIComponent);
+  const parts = location.pathname.split("/").filter(Boolean).map(decodeURIComponent);
   const page = PAGES.some((x) => x.id === parts[0]) ? parts[0] : "inicio";
-  return { page, sub: parts[1] || null, rest: parts.slice(2), query: new URLSearchParams(q || "") };
+  return { page, sub: parts[1] || null, rest: parts.slice(2), query: new URLSearchParams(location.search) };
 }
+const listeners = new Set();
+const notify = () => listeners.forEach((f) => f());
+window.addEventListener("popstate", notify);
+
 export function useRoute() {
   const [r, set] = useState(parse());
   useEffect(() => {
     const f = () => set(parse());
-    window.addEventListener("hashchange", f);
-    return () => window.removeEventListener("hashchange", f);
+    listeners.add(f);
+    return () => listeners.delete(f);
   }, []);
   return r;
 }
-export const go = (path) => { location.hash = "#/" + path.replace(/^\//, ""); };
-export const href = (...parts) => "#/" + parts.map(encodeURIComponent).join("/");
+export function go(path, { replace = false } = {}) {
+  const to = "/" + path.replace(/^\//, "");
+  if (to === location.pathname + location.search) return;
+  history[replace ? "replaceState" : "pushState"](null, "", to);
+  notify();
+}
+export const href = (...parts) => "/" + parts.map((p) => encodeURIComponent(p).replace(/%3A/g, ":")).join("/");
+
+// Los enlaces internos no recargan la página
+const INTERNAL = new RegExp("^/(" + PAGES.map((p) => p.id).join("|") + ")?(/|$|\\?)");
+document.addEventListener("click", (e) => {
+  if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  const a = e.target.closest?.("a[href]");
+  if (!a || a.target || a.hasAttribute("download")) return;
+  const to = a.getAttribute("href");
+  if (to === "/" || (to.startsWith("/") && INTERNAL.test(to))) { e.preventDefault(); go(to); }
+});

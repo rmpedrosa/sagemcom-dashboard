@@ -359,9 +359,7 @@ def run_automation(auto_id: str):
 UI_DIR = Path(__file__).parent / "ui"
 
 
-@app.get("/", include_in_schema=False)
-@app.get("/index.html", include_in_schema=False)
-def index():
+def _index():
     return FileResponse(UI_DIR / "index.html", headers={"Cache-Control": "no-cache"})
 
 
@@ -372,4 +370,13 @@ def legacy_index():
 
 
 app.mount("/legacy", StaticFiles(directory=Path(__file__).parent / "static", html=True), name="legacy")
-app.mount("/", StaticFiles(directory=UI_DIR, html=True), name="ui")
+for _d in ("css", "js", "vendor", "fonts"):
+    app.mount(f"/{_d}", StaticFiles(directory=UI_DIR / _d), name=f"ui-{_d}")
+
+
+@app.get("/{path:path}", include_in_schema=False)
+def spa(path: str):
+    """Cualquier ruta de la interfaz (/dispositivos, /dns/filtrado…) sirve la misma página; ella decide qué pantalla mostrar."""
+    if path.split("/")[0] in ("api", "legacy", "docs", "redoc", "openapi.json") or "." in path.rsplit("/", 1)[-1] and not path.endswith(".html"):
+        raise HTTPException(404, "No encontrado")
+    return _index()

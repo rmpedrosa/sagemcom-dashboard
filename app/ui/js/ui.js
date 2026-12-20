@@ -97,7 +97,7 @@ export function Banner({ tone = "info", title, children, actions }) {
 }
 export function SectionNav({ items, base, current }) {
   return html`<nav class="section-nav" aria-label="Secciones">${items.map((i) => html`
-    <a href=${`#/${base}/${i.id}`} aria-current=${current === i.id ? "true" : undefined}>${i.label}</a>`)}</nav>`;
+    <a href=${`/${base}/${i.id}`} aria-current=${current === i.id ? "true" : undefined}>${i.label}</a>`)}</nav>`;
 }
 
 /* ---------- carga, vacío, error ---------- */
