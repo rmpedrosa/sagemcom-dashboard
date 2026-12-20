@@ -240,3 +240,9 @@ table.tbl { width: 100%; border-collapse: separate; border-spacing: 0; font-size
 
 .delay { opacity: 0; animation: show 1ms 220ms forwards; }
 @keyframes show { to { opacity: 1; } }
+
+/* tablas con nombre en dos líneas */
+.tbl td a.name { color: var(--text); text-decoration: none; }
+.tbl td a.name:hover > span:first-child { text-decoration: underline; text-underline-offset: 3px; }
+.tbl.tall td { height: 48px; }
+.tbl td .name small { font-family: var(--mono); }

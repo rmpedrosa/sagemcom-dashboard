@@ -82,3 +82,4 @@
 @media (pointer: coarse) {
   .rail a.link, .section-nav a { height: 44px; }
 }
+.content:focus, .content:focus-visible { outline: 0; }
