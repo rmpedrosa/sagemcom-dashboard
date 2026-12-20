@@ -84,3 +84,6 @@
 }
 .content:focus, .content:focus-visible { outline: 0; }
 .cols { align-items: start; }
+.topbar { overflow: hidden; }
+.topbar .pill { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 880px) { .hide-sm { display: none !important; } }

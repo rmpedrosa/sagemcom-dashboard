@@ -36,12 +36,12 @@ export function Topbar() {
     <${IconButton} icon="menu" label="Abrir menú" class="menu-btn" onClick=${() => ui.set({ navOpen: true })} />
     ${status.data
       ? html`<${Status} tone=${online ? "ok" : "bad"}>${online ? "Internet conectado" : "Sin Internet"}<//>
-          <span class="faint">${status.data.host}</span>`
+          <span class="faint hide-sm">${status.data.host}</span>`
       : status.error ? html`<${Status} tone="bad">Router sin respuesta<//>` : html`<span class="faint">Conectando…</span>`}
     ${status.data?.mock && html`<${Pill} tone="warn">Router simulado<//>`}
     ${s.demoDns && html`<${Pill} tone="warn">NextDNS: datos de ejemplo<//>`}
     <span class="right"></span>
-    <${Button} size="sm" icon="search" onClick=${() => ui.set({ palette: true })} aria-label="Buscar o ir a… (Control K)">Buscar o ir a… <${Kbd}>Ctrl K<//><//>
+    <${Button} size="sm" icon="search" onClick=${() => ui.set({ palette: true })} aria-label="Buscar o ir a… (Control K)"><span class="hide-sm">Buscar o ir a… <${Kbd}>Ctrl K<//></span><//>
     <${IconButton} icon=${s.theme === "dark" ? "moon" : s.theme === "light" ? "sun" : "sliders"} label="Apariencia" onClick=${() => ui.set({ appearance: true })} />
   </div>`;
 }
@@ -70,6 +70,7 @@ export function Shortcuts() {
       <dt><${Kbd}>?<//></dt><dd>Esta ayuda</dd></dl><//>`;
 }
 
+const flat = (x) => norm(x).replace(/-/g, "");
 export function Palette() {
   const s = ui.use();
   const hosts = useApi("/api/hosts", { enabled: s.palette });
@@ -79,12 +80,12 @@ export function Palette() {
   useEffect(() => { if (s.palette) { setQ(""); setSel(0); setTimeout(() => inputRef.current?.focus(), 0); } }, [s.palette]);
   const items = useMemo(() => {
     const all = [
-      ...PAGES.map((p) => ({ group: "Ir a", label: p.label, icon: p.icon, hint: `G ${p.key.toUpperCase()}`, run: () => go(p.id), hay: norm(`${p.label} ${p.group}`) })),
+      ...PAGES.map((p) => ({ group: "Ir a", label: p.label, icon: p.icon, hint: `G ${p.key.toUpperCase()}`, run: () => go(p.id), hay: flat(`${p.label} ${p.group}`) })),
       { group: "Acciones", label: "Cambiar tema (claro / oscuro)", icon: "sun", run: () => setTheme(ui.get().theme === "dark" ? "light" : "dark"), hay: "tema claro oscuro apariencia" },
       { group: "Acciones", label: "Ver atajos de teclado", icon: "info", hint: "?", run: () => ui.set({ help: true }), hay: "atajos teclado ayuda" },
-      ...(hosts.data || []).map((h) => ({ group: "Dispositivos", label: h.name, icon: "devices", hint: h.ip, run: () => go(`dispositivos/${h.mac}`), hay: norm(`${h.name} ${h.ip} ${h.mac} ${h.type}`) })),
+      ...(hosts.data || []).map((h) => ({ group: "Dispositivos", label: h.name, icon: "devices", hint: h.ip, run: () => go(`dispositivos/${h.mac}`), hay: flat(`${h.name} ${h.ip} ${h.mac} ${h.type}`) })),
     ];
-    const words = norm(q).split(/\s+/).filter(Boolean);
+    const words = flat(q).split(/\s+/).filter(Boolean);
     return all.filter((i) => words.every((w) => i.hay.includes(w))).slice(0, 40);
   }, [q, hosts.data]);
   if (!s.palette) return null;

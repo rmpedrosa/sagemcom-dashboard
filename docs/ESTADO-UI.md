@@ -1,0 +1,40 @@
+# Estado de la interfaz nueva
+
+Última revisión: 20/12/2026. La UI vive en `app/ui/` y se sirve en `/`; la anterior sigue en `/legacy/`.
+Para verla sin router: `SAGEMCOM_MOCK=1 uvicorn app.main:app --port 8765` y abrir <http://127.0.0.1:8765/>.
+
+## Hecho (funciona contra el backend actual, probado con el router simulado)
+
+| Pantalla | Contenido |
+|---|---|
+| Inicio | «Recorrido de la señal» (fibra → router → DNS → Wi‑Fi → dispositivos), tráfico, eventos, salud de la red, conectados |
+| Dispositivos | Tabla con búsqueda, filtros, orden, selección múltiple y acciones en bloque, menú por fila, exportar CSV, inspector (resumen, IP fija, bloqueo temporal, horario 7×24, DNS) |
+| Actividad | Resumen (tráfico + consultas DNS), dominios, consultas en directo, eventos e informe de 7 días |
+| Conexión | Fibra y WAN, identidad de la red, DHCP, IPs fijas |
+| DNS y filtrado | Servidores, filtrado, control parental, listas, nombres locales, registros, perfiles y acceso |
+| Wi‑Fi | Redes (nombre, clave, visibilidad, QR, clientes), invitados, canales y band steering, seguridad avanzada |
+| Seguridad de red | Cortafuegos, UPnP, puertos abiertos, DMZ, acceso al router |
+| Teléfono y USB | Línea, funciones, registro de llamadas, volúmenes, Samba y DLNA |
+| Avisos | Listas ntfy, tipos de aviso, horas de silencio, prueba |
+| Automatizaciones | Crear, editar, pausar, ejecutar ahora |
+| Diagnóstico | «¿Por qué no carga?» (6 pasos), ping, nslookup, traceroute, test de velocidad |
+| Mantenimiento | Información, reinicio y restauración con confirmación escrita, hora, syslog, DNS dinámico, contraseña, copia, registro, explorador de xpath |
+
+Transversal: paleta `Ctrl K`, atajos `G`+letra, tema claro/oscuro/auto y densidad, menú lateral que pasa a cajón en móvil,
+esqueletos de carga, avisos con «Comprobado en el router», confirmaciones para lo destructivo, fuentes propias (IBM Plex).
+
+## NextDNS: datos de ejemplo
+
+El backend todavía no tiene `/api/dns/*`. Cuando esas rutas devuelven 404, la UI usa `app/ui/js/dns-demo.js`
+(datos en memoria) y lo avisa con la etiqueta «NextDNS: datos de ejemplo» en la barra superior.
+Con datos de ejemplo **nunca** se escribe en el router (p. ej. «Usar NextDNS en toda la red» queda desactivado) ni se envía nada a NextDNS.
+
+## Pendiente
+
+1. **Backend NextDNS** (aditivo): `nextdns/client.py` (proxy con `X-Api-Key` desde `.env`, límites de 300/60 por minuto, `200` con `errors[]`), `nextdns/mock.py`, `app/dns.py` con las rutas que usa `dns-demo.js`, y `app/dns_health.py`. Antes, que el usuario ejecute `scripts/nextdns_probe.py` con su clave.
+2. Consultas en directo reales (SSE de NextDNS) en Actividad > Directo.
+3. Grupos de dispositivos (`/api/extras/groups`) en la tabla y en el inspector.
+4. Wi‑Fi: escaneo de canales, filtro MAC y horario por red (hay API, falta pantalla).
+5. Escenas («Modo noche», «Invitados») que combinan router y NextDNS.
+6. Pruebas automáticas del front (hoy se ha verificado a mano con Playwright) y revisión de accesibilidad con lector de pantalla.
+7. Retirar `app/static/` y `ui_custom.py` cuando la nueva UI se dé por buena.

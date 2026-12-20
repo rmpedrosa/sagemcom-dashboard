@@ -29,7 +29,15 @@ responda y abre el navegador. "Detener Router Dashboard" ejecuta `detener.ps1`. 
 > cualquiera en tu LAN podría cambiar la Wi‑Fi, abrir puertos o restablecer el router.
 > Las automatizaciones, horarios de Wi‑Fi, bloqueos temporales y avisos solo funcionan mientras el servidor está encendido.
 
-## Pestañas
+## Interfaz nueva
+
+La interfaz (`app/ui/`, Preact + htm sin paso de compilación) agrupa todo en 12 pantallas con un menú lateral:
+Inicio, Dispositivos, Actividad, Conexión, DNS y filtrado, Wi‑Fi, Seguridad de red, Teléfono y USB, Avisos,
+Automatizaciones, Diagnóstico y Mantenimiento. `Ctrl K` abre la paleta de comandos y `G` + letra salta de pantalla.
+La interfaz anterior sigue disponible en `/legacy/`. Estado y pendientes: [docs/ESTADO-UI.md](docs/ESTADO-UI.md);
+plan completo: [docs/PLAN-UI.md](docs/PLAN-UI.md).
+
+## Pestañas (interfaz anterior, en `/legacy/`)
 
 | Pestaña | Qué hace |
 |---|---|
@@ -100,7 +108,8 @@ app/expert.py          Modo experto (setValue/addChild/deleteChild de cualquier 
 app/history.py         SQLite: muestras, dispositivos, eventos, ajustes, grupos, horarios
 app/automations.py     APScheduler: recolector, automatizaciones, bloqueos temporales
 app/main.py            FastAPI
-app/static/            Frontend (HTML/JS sin dependencias, un JS por pestaña)
+app/ui/                Interfaz nueva (Preact + htm, CSS con tokens OKLCH, sin build)
+app/static/            Interfaz anterior (servida en /legacy/)
 ```
 
 Documentación interactiva de la API en `/docs`.

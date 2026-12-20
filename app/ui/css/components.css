@@ -131,13 +131,14 @@ table.tbl { width: 100%; border-collapse: separate; border-spacing: 0; font-size
 @keyframes pop { from { opacity: 0; transform: translateY(-4px); } }
 [data-tip] { position: relative; }
 [data-tip]::after {
+  display: none;
   content: attr(data-tip); position: absolute; z-index: 90; left: 50%; top: calc(100% + 6px); transform: translateX(-50%);
   padding: 4px 8px; border-radius: var(--r-1); background: var(--raised); border: 1px solid var(--line-strong);
   color: var(--text); font-size: var(--fs-s); font-weight: 400; white-space: nowrap; pointer-events: none;
   opacity: 0; transition: opacity var(--t-fast) 0ms;
 }
-[data-tip]:hover::after { opacity: 1; transition-delay: 800ms; }
-[data-tip]:focus-visible::after { opacity: 1; transition-delay: 0ms; }
+[data-tip]:hover::after { display: block; opacity: 1; transition-delay: 800ms; }
+[data-tip]:focus-visible::after { display: block; opacity: 1; transition-delay: 0ms; }
 
 /* ---- panel lateral (ficha) y diálogos ---- */
 .inspector { position: sticky; top: calc(var(--topbar-h) + 16px); max-height: calc(100dvh - var(--topbar-h) - 32px); overflow: auto; }
@@ -246,3 +247,5 @@ table.tbl { width: 100%; border-collapse: separate; border-spacing: 0; font-size
 .tbl td a.name:hover > span:first-child { text-decoration: underline; text-underline-offset: 3px; }
 .tbl.tall td { height: 48px; }
 .tbl td .name small { font-family: var(--mono); }
+.segmented { max-width: 100%; overflow-x: auto; }
+.segmented button { white-space: nowrap; }

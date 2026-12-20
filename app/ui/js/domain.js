@@ -25,8 +25,8 @@ export function EventList({ events, empty = "Sin eventos todavía." }) {
 
 export function HealthList({ checks }) {
   return html`<div class="divided">${checks.map((c) => html`<div class="setting" key=${c.id}>
-    <div class="what"><b><${Status} tone=${c.tone}>${c.title}<//></b><span>${c.detail}</span></div>
-    ${c.action && html`<div class="ctl"><${Button} size="sm" onClick=${() => go(c.action.to)}>${c.action.label}<//></div>`}</div>`)}</div>`;
+    <div class="what"><b><${Status} tone=${c.tone}>${c.title}<//></b><span>${c.detail}</span>
+    ${c.action && html`<span style="display:block;margin-top:4px"><${Button} size="sm" onClick=${() => go(c.action.to)}>${c.action.label}<//></span>`}</div></div>`)}</div>`;
 }
 
 export const blockLabel = (h) => (h.block === "always" ? (h.blocked_until ? `Bloqueado hasta ${new Date(h.blocked_until * 1000).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" })}` : "Bloqueado") : h.block === "schedule" ? "Con horario" : "");
