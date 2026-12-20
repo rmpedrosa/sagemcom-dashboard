@@ -4,7 +4,7 @@ from pathlib import Path
 
 import requests
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -355,11 +355,20 @@ def run_automation(auto_id: str):
     raise HTTPException(404, "Automatización no encontrada")
 
 
+UI_DIR = Path(__file__).parent / "ui"
+
+
 @app.get("/", include_in_schema=False)
 @app.get("/index.html", include_in_schema=False)
 def index():
-    # La página lleva ya incrustados los textos y colores personalizados
+    return FileResponse(UI_DIR / "index.html", headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/legacy/", include_in_schema=False)
+def legacy_index():
+    # Interfaz anterior (hasta el corte definitivo): lleva incrustados los textos y colores personalizados
     return ui_custom.index_response()
 
 
-app.mount("/", StaticFiles(directory=Path(__file__).parent / "static", html=True), name="static")
+app.mount("/legacy", StaticFiles(directory=Path(__file__).parent / "static", html=True), name="legacy")
+app.mount("/", StaticFiles(directory=UI_DIR, html=True), name="ui")
