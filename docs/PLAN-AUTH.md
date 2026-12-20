@@ -126,3 +126,5 @@ Los permisos tienen que ser tan finos como haga falta. Por eso **grupo, propieta
 - **Vista «qué puede hacer»** en la ficha de cada usuario: matriz acciones × aparatos con el resultado final (permitido, denegado y por qué regla). Es la pieza que da confianza, porque con permisos muy finos es fácil equivocarse.
 - Pruebas: matriz por usuario y acción con excepciones y denegaciones (denegar > permitir, aparato nuevo, aparato excluido, lote con un aparato no permitido → se rechaza entero).
 - Fase 2 se construye sobre este modelo; la pantalla de Usuarios (fase 3) incluye el editor de concesiones y la vista «qué puede hacer».
+
+**Nombre decidido (20/12):** `router.home`. Aviso: `.home` no está reservado oficialmente (ICANN no lo delegó por colisiones, pero no está garantizado como `.internal` o `.home.arpa`); es de uso muy común en redes de casa. El nombre vive en un solo sitio (variable `PANEL_HOST`, que también alimenta `ALLOWED_HOSTS`, el certificado de mkcert y la reescritura de NextDNS), así que cambiarlo después es barato. En la barra de direcciones hay que escribir `https://router.home` entero la primera vez (si no, el navegador lo busca en Google).
