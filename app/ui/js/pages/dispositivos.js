@@ -7,6 +7,7 @@ import { norm, ipNum, DAYS, DAY_LABEL, ago, dayhhmm, num } from "../format.js";
 import { blockLabel } from "../domain.js";
 import { go, href } from "../nav.js";
 import { isIp } from "../forms.js";
+import Mapa from "./mapa.js";
 
 const FILTERS = [
   { value: "all", label: "Todos" }, { value: "on", label: "Conectados" },
@@ -174,6 +175,8 @@ export default function Dispositivos({ route }) {
   const [sort, setSort] = useState({ k: "ip", dir: 1 });
   const [sel, setSel] = useState(new Set());
   const [editing, setEditing] = useState(null), [linking, setLinking] = useState(null);
+  const [view, setView] = useState(() => { try { return localStorage.getItem("ui.devView") || "tabla"; } catch { return "tabla"; } });
+  const pickView = (v) => { setView(v); try { localStorage.setItem("ui.devView", v); } catch {} };
   const raw = res.data || [];
   const all = useMemo(() => {
     const seen = new Set(), out = [];
@@ -236,9 +239,10 @@ export default function Dispositivos({ route }) {
   const sortBy = (k) => setSort((s) => ({ k, dir: s.k === k ? -s.dir : 1 }));
 
   return html`<${PageHead} title="Dispositivos" desc=${res.data ? `${counts.on} conectados de ${all.length} conocidos por el router.` : "Aparatos que ha visto el router."}>
+      <${Segmented} label="Vista" value=${view} onChange=${pickView} options=${[{ value: "tabla", label: "Tabla" }, { value: "mapa", label: "Mapa de red" }]} />
       <${Button} icon="download" onClick=${csv} disabled=${!rows.length}>Exportar CSV<//>
       <${Button} icon="refresh" onClick=${() => res.reload()}>Actualizar<//><//>
-    <${Panel} flush>
+    ${view === "mapa" ? (res.data ? html`<${Mapa} hosts=${all} />` : html`<${Skel} rows=${5} h=${28} />`) : html`<${Panel} flush>
       <div class="row wrap" style="padding:12px 16px;border-bottom:1px solid var(--line)">
         <div class="search"><${Icon} name="search" /><input class="input" type="search" placeholder="Buscar por nombre, IP o MAC" aria-label="Buscar dispositivos" value=${q} onInput=${(e) => setQ(e.target.value)} /></div>
         <${Segmented} label="Filtrar" value=${filter} onChange=${setFilter} options=${FILTERS.map((f) => ({ value: f.value, label: f.value === "all" ? f.label : `${f.label} ${counts[f.value]}` }))} />
@@ -259,7 +263,7 @@ export default function Dispositivos({ route }) {
           <td class="mono">${h.ip}</td><td class="mono">${(h.members || [h]).some((m) => m.fixed_ip) ? (h.members || [h]).map((m) => m.fixed_ip || "—").join(" / ") : html`<span class="muted">—</span>`}</td><td>${h.interface}</td><td>${h.type || "—"}</td><td><${StateCell} h=${h} /></td>
           <td style="width:40px"><${IconButton} icon="more" label=${`Acciones de ${h.name}`} onClick=${(e) => menu(e, h)} /></td></tr>`)}</tbody></table></div>
       <div class="tbl-foot">${rows.length} de ${all.length} aparatos</div>`}
-    <//>
+    <//>`}
     ${editing && html`<${QuickEdit} h=${editing} onClose=${() => setEditing(null)} />`}
     ${linking && html`<${LinkDialog} h=${linking} all=${all} onClose=${() => setLinking(null)} />`}
     ${open && html`<${Inspector} h=${open} onClose=${() => go("dispositivos")} />`}

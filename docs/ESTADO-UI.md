@@ -8,7 +8,7 @@ Para verla sin router: `SAGEMCOM_MOCK=1 uvicorn app.main:app --port 8765` y abri
 | Pantalla | Contenido |
 |---|---|
 | Inicio | «Recorrido de la señal» (fibra → router → DNS → Wi‑Fi → dispositivos), tráfico, eventos, salud de la red, conectados |
-| Dispositivos | Tabla con búsqueda, filtros, orden, selección múltiple y acciones en bloque, menú por fila, exportar CSV, inspector (resumen, IP fija, bloqueo temporal, horario 7×24, DNS) |
+| Dispositivos | Vista de tabla o de mapa de red (cable y cada SSID con sus aparatos), unir varias MAC en una ficha, edición rápida desde el menú de la fila. Tabla con búsqueda, filtros, orden, selección múltiple y acciones en bloque, menú por fila, exportar CSV, inspector (resumen, IP fija, bloqueo temporal, horario 7×24, DNS) |
 | Actividad | Resumen (tráfico + consultas DNS), dominios, consultas en directo, eventos e informe de 7 días |
 | Conexión | Fibra y WAN, identidad de la red, DHCP, IPs fijas |
 | DNS y filtrado | Servidores, filtrado, control parental, listas, nombres locales, registros, perfiles y acceso |

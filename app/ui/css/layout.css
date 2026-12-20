@@ -87,3 +87,5 @@
 .topbar { overflow: hidden; }
 .topbar .pill { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 880px) { .hide-sm { display: none !important; } }
+.page-head { flex-wrap: wrap; }
+.page-head .actions { display: flex; flex-wrap: wrap; gap: 8px; max-width: 100%; }
