@@ -91,3 +91,5 @@ Reenfoque:
 - **Privacidad**: los avisos al tutor y al hermano no mezclan temas; el tema del admin es distinto.
 - **Migración**: las listas actuales pasan al admin como canal "Principal" sin perder reglas.
 - Sin internet no hay avisos si se usa ntfy.sh; opción de servidor ntfy propio en la LAN (opcional).
+
+**Decidido (20/12):** se sigue con `ntfy.sh` (servidor global), para que los avisos lleguen también fuera de casa. Contrapartida aceptada: sin Internet en casa no sale el aviso de "Internet caído" hasta que vuelve. Como el tema es público en el servidor, usar siempre tema aleatorio largo y, para los canales sensibles (admin), token de acceso. Un servidor propio queda como opción futura.
