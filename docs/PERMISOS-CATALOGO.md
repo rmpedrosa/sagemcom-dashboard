@@ -116,6 +116,6 @@ Fases: va en la fase 3 (cuando existan usuarios), pero el comprobador de dominio
 ## Cosas que decidir
 1. **"Lo mío" (`Y`)**: hay que asignar aparatos a usuarios. Propuesta: campo `owner` en el dispositivo (o un grupo por usuario). ¿Grupo por persona o campo propietario?
 2. **QR/clave Wi-Fi — decidido:** `wifi.ver` (estado de las redes) y `wifi.clave` (ver la contraseña y mostrar el QR) son permisos separados y delegables; el hermano puede tenerlos. **Cambiar** nombre o clave (`wifi.editar`) sigue siendo solo admin. La clave solo viaja en la respuesta si el usuario tiene `wifi.clave`; los demás reciben la red sin contraseña ni QR (el servidor la omite, no la UI).
-3. **Ping/traceroute/nslookup** desde el panel: ¿para el hermano sí? (propongo sí, solo lectura).
+3. **Ping/traceroute/nslookup — decidido:** `diagnostico.ejecutar` lo tiene el usuario básico (solo lectura, con límite de uso).
 4. **Bloquear un dispositivo ajeno** nunca por ámbito `T` para el tutor; solo su grupo.
 5. **Endpoints compuestos** (`/api/hosts` devuelve todo): se filtran en el servidor por ámbito, no solo en la UI.
