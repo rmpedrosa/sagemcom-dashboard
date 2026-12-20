@@ -112,3 +112,17 @@ Reenfoque:
 - **Seguridad de la CA**: `rootCA-key.pem` **nunca** sale del PC ni se sube a Git (cualquiera con esa clave podría emitir certificados válidos para los aparatos que confían en ella). Añadir a `.gitignore` y cortar permisos.
 - El certificado de mkcert caduca (≈2 años): aviso en el panel unos 30 días antes y comando para renovarlo.
 - Antes de abrir a la LAN: IP fija para el PC (reserva en el router), Windows Firewall solo en red privada y solo el puerto elegido.
+
+## 12. Modelo de permisos — decidido en lo esencial (20/12/2026)
+Los permisos tienen que ser tan finos como haga falta. Por eso **grupo, propietario y aparato son solo formas de seleccionar aparatos, no el modelo**.
+
+- **Concesión (grant)** = `{efecto: permitir|denegar, acciones: [...], objetivo, excepto}`.
+  - `objetivo`: todo · propietario(s) · grupo(s) · aparato(s) concretos (se pueden mezclar).
+  - `excepto`: aparatos, grupos o propietarios que se restan. Ejemplo: «todo Lorenzo **menos** la Play»; o solo «la Play y el móvil».
+- Cada usuario tiene **su propia lista de concesiones**. Se calculan **al momento de la petición**, así un aparato nuevo con propietario Lorenzo entra solo en «todo Lorenzo».
+- **Denegar gana a permitir.** Permite mezclar: «Lorenzo puede X; tu padre no», y a la inversa, por usuario y por acción.
+- **Plantillas** (administrador, tutor, básico, o las tuyas): son un atajo que **copia** concesiones al usuario. Cambiar la plantilla después no modifica a los usuarios sin avisar; luego se retoca a mano usuario por usuario.
+- Los aparatos «simulados» (placebo) son una marca más del objetivo: el servidor acepta la acción, la guarda y no la envía al router.
+- **Vista «qué puede hacer»** en la ficha de cada usuario: matriz acciones × aparatos con el resultado final (permitido, denegado y por qué regla). Es la pieza que da confianza, porque con permisos muy finos es fácil equivocarse.
+- Pruebas: matriz por usuario y acción con excepciones y denegaciones (denegar > permitir, aparato nuevo, aparato excluido, lote con un aparato no permitido → se rechaza entero).
+- Fase 2 se construye sobre este modelo; la pantalla de Usuarios (fase 3) incluye el editor de concesiones y la vista «qué puede hacer».
