@@ -76,7 +76,7 @@ def init():
         db.executescript(SCHEMA)
         # Columnas añadidas después de la primera versión
         cols = {r["name"] for r in db.execute("PRAGMA table_info(devices)")}
-        for col in ("type", "notes"):
+        for col in ("type", "notes", "owner"):
             if col not in cols:
                 db.execute(f"ALTER TABLE devices ADD COLUMN {col} TEXT")
 
@@ -146,6 +146,14 @@ def set_device_meta(mac: str, type: str | None = None, notes: str | None = None)
             db.execute("UPDATE devices SET type = ? WHERE mac = ?", (type.strip() or None, mac))
         if notes is not None:
             db.execute("UPDATE devices SET notes = ? WHERE mac = ?", (notes.strip() or None, mac))
+
+
+def set_device_owner(mac: str, owner: str | None):
+    """Persona a la que pertenece el aparato (la usan los permisos: «lo mío», «todo Lorenzo»…)."""
+    mac, now = mac.lower(), time.time()
+    with _db() as db:
+        db.execute("INSERT OR IGNORE INTO devices (mac, first_seen, last_seen) VALUES (?, ?, ?)", (mac, now, now))
+        db.execute("UPDATE devices SET owner = ? WHERE mac = ?", ((owner or "").strip()[:40] or None, mac))
 
 
 def set_device_groups(mac: str, names: list[str]):

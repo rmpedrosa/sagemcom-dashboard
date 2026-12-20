@@ -1,6 +1,6 @@
 # Plan: usuarios, permisos, login y HTTPS
 
-Estado: **fase 1 construida** (login, sesiones, puerta única, dos administradores; ver sección 10). Permisos finos, HTTPS y usuarios adicionales siguen sin programar. Decisiones de base en `IDEAS-PENDIENTES.md`
+Estado: **fases 1 y 2 construidas** (§10 y §13) (login, sesiones, puerta única, dos administradores; ver sección 10). Permisos finos, HTTPS y usuarios adicionales siguen sin programar. Decisiones de base en `IDEAS-PENDIENTES.md`
 (usuarios locales, argon2, cookie firmada, sin servicios externos, sin passkeys, CA local).
 
 ## 1. Fases (cada una se puede usar sola)
@@ -128,3 +128,12 @@ Los permisos tienen que ser tan finos como haga falta. Por eso **grupo, propieta
 - Fase 2 se construye sobre este modelo; la pantalla de Usuarios (fase 3) incluye el editor de concesiones y la vista «qué puede hacer».
 
 **Nombre decidido (20/12):** `router.home`. Aviso: `.home` no está reservado oficialmente (ICANN no lo delegó por colisiones, pero no está garantizado como `.internal` o `.home.arpa`); es de uso muy común en redes de casa. El nombre vive en un solo sitio (variable `PANEL_HOST`, que también alimenta `ALLOWED_HOSTS`, el certificado de mkcert y la reescritura de NextDNS), así que cambiarlo después es barato. En la barra de direcciones hay que escribir `https://router.home` entero la primera vez (si no, el navegador lo busca en Google).
+
+## 13. Fase 2 — hecho (20/12/2026)
+- `app/perms.py`: catálogo de ~50 acciones, tabla única `RULES` (método + ruta → acción y ámbito) y concesiones permitir/denegar con objetivo (todo, propietarios, grupos, aparatos) y excepciones. **Denegar gana.** Lo que no está en la tabla solo lo usa un administrador. Un test falla si aparece una ruta `/api/*` sin regla.
+- Aplicado en la puerta única (403 con el motivo); el listado de aparatos se filtra en el servidor; las rutas con `{uid}`/`{mac}` comprueban ese aparato; en la ficha solo se exige permiso para lo que cambia de verdad (IP fija, grupos, propietario). La clave Wi-Fi solo viaja con `wifi.clave`.
+- **Propietario** por aparato (campo en la ficha, solo con `dispositivos.propietario`).
+- `app/users.py` (solo admin): crear usuarios con contraseña provisional (**obliga a cambiarla** al entrar), editar, desactivar (corta la sesión al instante), restablecer contraseña, cerrar sesiones, borrar (siempre queda un administrador activo, no puedes desactivarte a ti), concesiones por usuario, plantillas `basico` y `tutor` (copian, no quedan enlazadas), vista **`/api/users/{n}/effective`** (acción × aparato y qué concesión decide) y registro de auditoría (`/api/users/audit/log`; también anota los permisos denegados).
+- Interfaz: el menú solo muestra las pantallas permitidas, cambio de contraseña obligatorio en un diálogo que no se puede cerrar.
+- **Limitaciones conocidas:** hay pantallas que piden varios datos a la vez (p. ej. Inicio) y con permisos mínimos mostrarán algún bloque en error en vez de ocultarlo; `/api/parental`, vínculos, lotes y exportar exigen permiso sobre **todos** los aparatos; el filtrado por aparato solo afecta a `/api/hosts` (historial de actividad por aparato queda para más adelante); el modo «aparato simulado» del padre aún no existe.
+- Falta (fase 3): pantalla «Usuarios» con editor de concesiones y matriz «qué puede hacer», aviso al crear usuario, registro visible.

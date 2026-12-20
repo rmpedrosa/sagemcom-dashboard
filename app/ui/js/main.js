@@ -1,7 +1,9 @@
 import { html, render, useState, useEffect } from "./lib.js";
-import { useRoute, PAGES } from "./nav.js";
+import { useRoute } from "./nav.js";
 import { ui } from "./store.js";
-import { Rail, Topbar, Palette, Appearance, Account, Shortcuts, useGlobalKeys } from "./shell.js";
+import { Rail, Topbar, Palette, Appearance, Account, Shortcuts, useGlobalKeys, pageAllowed } from "./shell.js";
+import { useMe } from "./auth.js";
+import { PAGES, go } from "./nav.js";
 import { Overlays, Skel, ErrorState } from "./ui.js";
 
 const loaders = {
@@ -54,6 +56,15 @@ function Gate({ route }) {
 
 function App() {
   const route = useRoute();
+  const { me, can, ready } = useMe();
+  // Cuenta con contraseña provisional: obliga a cambiarla antes de usar el panel
+  useEffect(() => { if (me?.must_change) ui.set({ account: true }); }, [me?.must_change]);
+  // Si no puedes ver esta pantalla, te lleva a la primera que sí
+  useEffect(() => {
+    if (!ready || route.page === "entrar" || pageAllowed(can, route.page)) return;
+    const first = PAGES.find((p) => pageAllowed(can, p.id));
+    if (first) go(first.id, { replace: true });
+  }, [ready, route.page]);
   if (route.page === "entrar") return html`<${Gate} route=${route} />`;
   const s = ui.use();
   useGlobalKeys();

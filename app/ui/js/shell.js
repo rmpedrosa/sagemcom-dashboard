@@ -5,8 +5,15 @@ import { useApi } from "./api.js";
 import { ui, setTheme, setDensity, toast } from "./store.js";
 import { Button, IconButton, Pill, Segmented, Dialog, Kbd, Status, Field, Banner } from "./ui.js";
 import { fmtUptime, norm } from "./format.js";
+import { useMe } from "./auth.js";
+
+// Acción que hace falta para ver cada pantalla (si no la tienes, no aparece en el menú)
+const PAGE_NEEDS = { inicio: "red.ver", dispositivos: "dispositivos.ver", actividad: "actividad.ver_todo", conexion: "red.ver", dns: "dns.ver_config",
+  wifi: "wifi.ver", seguridad: "red.ver", telefono: "telefono.ver", avisos: "avisos.ver", automatizaciones: "auto.ver", diagnostico: "diagnostico.ejecutar", mantenimiento: "diagnostico.ver" };
+export const pageAllowed = (can, id) => can(PAGE_NEEDS[id]);
 
 export function Rail({ page }) {
+  const { can } = useMe();
   const status = useApi("/api/status", { every: 10000 });
   const hosts = useApi("/api/hosts", { every: 30000 });
   const health = useApi("/api/dns/health", { every: 60000 });
@@ -17,7 +24,7 @@ export function Rail({ page }) {
   return html`<aside class="rail" aria-label="Navegación principal">
     <a class="rail-brand" href=${href("inicio")} onClick=${close}><${Icon} name="logo" size=${22} />
       <span><b>Router</b><small>${status.data?.device?.model?.replace("_GPON", "") || "Sagemcom"}</small></span></a>
-    <nav>${GROUPS.map((g) => html`<p class="rail-group">${g.title}</p>${g.items.map((i) => {
+    <nav>${GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => pageAllowed(can, i.id)) })).filter((g) => g.items.length).map((g) => html`<p class="rail-group">${g.title}</p>${g.items.map((i) => {
       const b = badge[i.id];
       return html`<a class="link" href=${href(i.id)} aria-current=${page === i.id ? "page" : undefined} onClick=${close}>
         <${Icon} name=${i.icon} />${i.label}${b && html`<span class=${`badge-n ${b.tone || ""}`} title=${b.tip}>${b.n}</span>`}</a>`;
@@ -54,7 +61,8 @@ export function Account() {
   const [v, setV] = useState({ current: "", next: "", again: "" });
   const [err, setErr] = useState("");
   if (!s.account) return null;
-  const close = () => { ui.set({ account: false }); setV({ current: "", next: "", again: "" }); setErr(""); };
+  const forced = !!me.data?.user?.must_change;  // contraseña provisional: no se puede cerrar hasta cambiarla
+  const close = () => { if (forced) return; ui.set({ account: false }); setV({ current: "", next: "", again: "" }); setErr(""); };
   const set = (k) => (e) => setV((x) => ({ ...x, [k]: e.target.value }));
   const logout = async () => { await fetch("/api/auth/logout", { method: "POST" }); location.assign("/entrar"); };
   const change = async () => {
@@ -64,10 +72,11 @@ export function Account() {
     const d = await res.json().catch(() => ({}));
     if (!res.ok) return setErr(d.detail || `Error ${res.status}`);
     toast("Contraseña cambiada; se han cerrado tus otras sesiones");
+    if (forced) return location.reload();
     close();
   };
   const u = me.data?.user;
-  return html`<${Dialog} title="Tu cuenta" onClose=${close} actions=${html`<${Button} onClick=${close}>Cerrar<//>${me.data?.auth !== false && html`<${Button} onClick=${logout}>Cerrar sesión<//>`}`}>
+  return html`<${Dialog} title="Tu cuenta" onClose=${close} actions=${html`${!forced && html`<${Button} onClick=${close}>Cerrar<//>`}${me.data?.auth !== false && html`<${Button} onClick=${logout}>Cerrar sesión<//>`}`}>
     <dl class="kv"><dt>Usuario</dt><dd>${u ? `${u.display} (${u.name})` : "—"}</dd><dt>Rol</dt><dd>${u?.role === "admin" ? "Administrador" : u?.role || "—"}</dd></dl>
     ${me.data?.auth === false ? html`<${Banner} tone="warn">El acceso con contraseña está desactivado (AUTH_DISABLED).<//>` : html`
       <b>Cambiar contraseña</b>

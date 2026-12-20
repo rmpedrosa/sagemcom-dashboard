@@ -69,6 +69,7 @@ def init():
 def _ensure():
     key = str(history.settings.db_path)
     if key not in _ready:
+        history.init()  # crea la base y sus tablas si es la primera vez
         init()
         _ready.add(key)
 
@@ -255,11 +256,14 @@ def first_password(body: Setup, request: Request):
 @api.get("/me")
 def me(request: Request):
     if not enabled():
-        return {"user": {"name": "local", "display": "Sin acceso protegido", "role": "admin", "must_change": False}, "auth": False}
+        return {"user": {"name": "local", "display": "Sin acceso protegido", "role": "admin", "must_change": False}, "auth": False,
+                "can": {}, "all": True}
     u = session_user(request)
     if not u:
         return _fail(401, "No has iniciado sesión")
-    return {"user": _public_user(u), "auth": True}
+    from . import perms
+    can = {a: perms.can_any(u, a) for a in perms.ACTIONS}
+    return {"user": _public_user(u), "auth": True, "can": can}
 
 
 @api.post("/logout")
@@ -322,6 +326,14 @@ async def gate(request: Request, call_next):
                 return RedirectResponse("/entrar" + nxt, status_code=302)
             return JSONResponse(status_code=401, content={"detail": "No has iniciado sesión"})
         request.state.user = user
+        if path.startswith("/api/") and not path.startswith("/api/auth/"):
+            if user["must_change"]:
+                return JSONResponse(status_code=403, content={"detail": "Debes cambiar tu contraseña antes de seguir", "must_change": True})
+            from . import perms  # import tardío: perms usa el router
+            denied = perms.check_request(user, request.method, path)
+            if denied:
+                perms.audit(user["name"], f"denegado {request.method}", path, ok=False, ip=_client_ip(request))
+                return JSONResponse(status_code=403, content={"detail": denied})
     return await call_next(request)
 
 

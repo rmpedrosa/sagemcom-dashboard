@@ -55,7 +55,7 @@ def enriched_hosts() -> list[dict]:
         out.append({**h, "known": bool(d.get("known")), "first_seen": d.get("first_seen"),
                     "blocked_until": pending.get(h["uid"]),
                     "detected_type": h["type"], "user_type": d.get("type") or "",
-                    "type": d.get("type") or h["type"], "notes": d.get("notes") or "",
+                    "type": d.get("type") or h["type"], "notes": d.get("notes") or "", "owner": d.get("owner") or "",
                     "fixed_ip": fixed.get(h["mac"]), "groups": member_of.get(h["mac"], []),
                     "linked_macs": [m for m in linked.get(h["mac"], []) if m != h["mac"]]})
     return out

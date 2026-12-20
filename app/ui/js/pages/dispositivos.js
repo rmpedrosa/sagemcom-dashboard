@@ -8,6 +8,7 @@ import { blockLabel } from "../domain.js";
 import { go, href } from "../nav.js";
 import { isIp } from "../forms.js";
 import Mapa from "./mapa.js";
+import { useMe } from "../auth.js";
 
 const FILTERS = [
   { value: "all", label: "Todos" }, { value: "on", label: "Conectados" },
@@ -41,6 +42,7 @@ async function setKnown(h, known) {
 
 async function saveDetails(h, patch, msg) {
   const body = { name: h.name, fixed_ip: h.fixed_ip || null, type: h.user_type || h.type || "", notes: h.notes || "", groups: h.groups || [], ...patch };
+  if (body.owner === undefined) delete body.owner;
   const r = await act(() => api(`/api/hosts/${h.uid}/details`, { method: "PUT", body }), msg);
   if (r) invalidate("/api/hosts");
   return r;
@@ -50,18 +52,21 @@ const nextIp = (ip) => { const p = String(ip).split("."); if (p.length !== 4) re
 
 function QuickEdit({ h, onClose }) {
   const ms = h.members || [h];
-  const [f, setF] = useState({ name: h.name, type: h.user_type || h.type || "" });
+  const { can } = useMe();
+  const owners = [...new Set((useApi("/api/hosts").data || []).map((x) => x.owner).filter(Boolean))];
+  const [f, setF] = useState({ name: h.name, type: h.user_type || h.type || "", owner: h.owner || "" });
   const [ips, setIps] = useState(Object.fromEntries(ms.map((m) => [m.mac, m.fixed_ip || ""])));
   const bad = ms.some((m) => ips[m.mac].trim() && !isIp(ips[m.mac]));
   const bind = (k) => ({ value: f[k], onInput: (e) => setF({ ...f, [k]: e.target.value }) });
   const save = async () => {
-    for (const m of ms) if (!(await saveDetails(m, { name: f.name.trim(), type: f.type.trim(), fixed_ip: ips[m.mac].trim() || null }, ms.length > 1 ? `${m.interface}: guardado` : "Datos guardados"))) return;
+    for (const m of ms) if (!(await saveDetails(m, { name: f.name.trim(), type: f.type.trim(), fixed_ip: ips[m.mac].trim() || null, owner: f.owner.trim() }, ms.length > 1 ? `${m.interface}: guardado` : "Datos guardados"))) return;
     onClose();
   };
   const conseq = () => { const first = ips[ms[0].mac].trim() || ms[0].ip; setIps(Object.fromEntries(ms.map((m, i) => [m.mac, i === 0 ? first : nextIp(ips[ms[i - 1].mac].trim() || first)]))); };
   return html`<${Dialog} title=${`Editar ${h.name}`} onClose=${onClose} actions=${html`<${Button} onClick=${onClose}>Cancelar<//><${Button} kind="primary" disabled=${bad || !f.name.trim()} onClick=${save}>Guardar<//>`}>
     <${Field} label="Nombre"><input class="input" autofocus ...${bind("name")} onKeyDown=${(e) => e.key === "Enter" && !bad && save()} /><//>
     <${Field} label="Tipo de aparato"><input class="input" ...${bind("type")} /><//>
+    ${can("dispositivos.propietario") && html`<${Field} label="Propietario" hint="De quién es: sirve para dar permisos («todo Lorenzo»). Vacío = de nadie."><input class="input" list="owners-list" ...${bind("owner")} /><datalist id="owners-list">${owners.map((o) => html`<option value=${o}></option>`)}</datalist><//>`}
     ${ms.map((m) => html`<${Field} key=${m.mac} label=${ms.length > 1 ? `IP fija · ${m.interface}` : "IP fija"} error=${ips[m.mac].trim() && !isIp(ips[m.mac]) && "IP no válida"} hint=${`Vacío = IP variable. MAC: ${m.mac}`}>
       <span class="row"><input class="input mono" placeholder="192.168.1.xx" value=${ips[m.mac]} onInput=${(e) => setIps({ ...ips, [m.mac]: e.target.value })} />
       <${Button} onClick=${() => setIps({ ...ips, [m.mac]: m.ip })}>Usar ${m.ip}<//></span><//>`)}
