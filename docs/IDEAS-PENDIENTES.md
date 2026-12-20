@@ -23,3 +23,23 @@ Acción genérica en el menú de cualquier aparato que el usuario controle. No c
 - Al final: «los cambios terminarán de aplicarse en los próximos 15 minutos».
 - Enfriamiento entre usos y, a veces, «tu conexión ya está optimizada».
 - Para el administrador, cada uso queda en el registro marcado como **placebo**.
+
+## Cómo encajan las rutas, el login y el HTTPS
+
+Decisión: abrir el panel a la red de casa **solo cuando haya login y permisos**, y con HTTPS.
+
+- **Un único punto de control** delante de pantallas y API (hoy ya son las dos únicas familias de rutas). Sin cookie válida: las pantallas redirigen a `/entrar` y `/api/*` responde 401. Con cookie: cada ruta de la API comprueba su permiso.
+- Ocultar pantallas no protege nada; lo que protege es que **cada petición a la API** valide la cookie y el permiso en el servidor.
+- API ordenada por recurso (aparatos → un aparato → control parental) para que cada ruta encaje con una pareja **acción + alcance**.
+
+### HTTPS en casa
+- Los navegadores y WebAuthn quieren un **nombre**, no una IP: algo como `panel.casa`, resuelto por el DNS del router o por una reescritura de NextDNS (ya prevista en «Nombres locales»).
+- Un proxy delante (p. ej. Caddy, que genera una autoridad de certificación local) o certificados de `mkcert`; hay que instalar el certificado raíz en los aparatos que usen el panel.
+- El PC con IP fija (o reserva DHCP) y el servidor escuchando solo en la red local, con el cortafuegos de Windows limitado a la red privada.
+
+### Login: no montarlo de cero
+Opciones, de menos a más peso:
+1. **Librería dentro de la app** (usuarios locales con hash `argon2`, sesión en cookie firmada `HttpOnly` + `SameSite`, límite de intentos; opcionalmente passkeys con `py_webauthn`). Es poco código y está muy probado; los permisos finos los pone el panel.
+2. **Proveedor de identidad aparte** (Authelia, Pocket ID, Authentik, Keycloak): usuarios, passkeys y 2FA ya hechos; el panel solo valida el token (OIDC). Es otro servicio que mantener.
+3. **Entrar con Google** (OIDC): cómodo, pero Google no admite redirecciones a IPs ni a nombres privados como `.casa`, y **si se cae Internet no puedes entrar a diagnosticarlo**. Solo como opción extra, nunca la única.
+- En cualquier caso, un **administrador local de emergencia** que no dependa de Internet.
