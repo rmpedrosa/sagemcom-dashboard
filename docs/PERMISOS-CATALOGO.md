@@ -107,7 +107,7 @@ Riesgo: 🟢 lectura sin datos sensibles · 🟡 escribe o ve datos personales �
 - Tabla `requests(id, user, tipo, dominio, dispositivo, mensaje, estado, creada, resuelta_por, nota)`; estados: `pendiente`, `aprobada`, `rechazada`.
 - Al crearse llega un **aviso a ti** por los canales de Avisos que ya existen (`/api/notify`), y aparece un contador en la barra superior y una pantalla "Solicitudes".
 - **Aprobar** = un clic que añade el dominio a la lista de permitidos de NextDNS (si es de ese perfil/ámbito) y avisa al usuario; **Rechazar** con nota.
-- El tutor podría gestionar solicitudes de su grupo (`solicitudes.gestionar` con ámbito grupo), tú decides.
+- **Decidido:** solo el administrador aprueba o rechaza. El tutor (padre) y el usuario básico solo solicitan y ven el estado de las suyas.
 - Anti-abuso: máximo N solicitudes pendientes por usuario, sin duplicados del mismo dominio.
 - Auditoría: quién pidió, quién aprobó, cuándo.
 
