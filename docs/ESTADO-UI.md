@@ -1,7 +1,7 @@
 # Estado de la interfaz nueva
 
 Última revisión: 20/12/2026. La UI vive en `app/ui/` y se sirve en `/`; la anterior sigue en `/legacy/`.
-Para verla sin router: `SAGEMCOM_MOCK=1 uvicorn app.main:app --port 8765` y abrir <http://127.0.0.1:8765/>.
+Para verla sin router: `SAGEMCOM_MOCK=1 uvicorn app.main:app --port 8765` y abrir <http://127.0.0.1:8765/>. Las rutas son limpias (`/dispositivos`, `/dns/filtrado`…); los enlaces antiguos con `#/` se convierten solos.
 
 ## Hecho (funciona contra el backend actual, probado con el router simulado)
 
