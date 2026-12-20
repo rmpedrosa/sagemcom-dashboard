@@ -75,3 +75,19 @@ Peligrosas (reiniciar, restaurar, cambiar contraseña Wi-Fi, usuarios) solo admi
 3. ¿Caddy o mkcert? Propongo Caddy salvo que no quieras otro programa en Windows.
 4. ¿El padre debe ver la actividad DNS de los hijos? (por defecto: no).
 5. ¿Nombre local del panel? (`panel.casa`, `router.casa`…).
+
+## 9. Avisos (ntfy) con usuarios — reenfoque (propuesta, sin decidir)
+
+Hoy: `app/notify.py` guarda **listas** (cada una = servidor + tema ntfy + token + horas de silencio) y,
+dentro de cada lista, una **regla por categoría** (9 categorías: título, plantilla, prioridad, etiquetas,
+filtro de aparatos). Todo es global, sin dueño. Se configura a mano en Avisos.
+
+Reenfoque:
+- **Separar destino de contenido.** Un *canal* = dónde llega (servidor, tema, token, silencio) y pertenece a un usuario. Los avisos son *suscripciones* del usuario a eventos, con su ámbito. Las plantillas, títulos y prioridades salen del código por defecto y solo se editan en "Avanzado".
+- **Cada usuario gestiona sus avisos**, solo de lo que tiene permiso de ver (`avisos.propios`); el admin ve todos los canales. Un aviso nunca revela un aparato fuera del ámbito del usuario.
+- **Categorías reducidas para el usuario normal**: aparato nuevo (de los suyos), solicitudes (resultado), Internet caído/recuperado. El resto (intruso, router, fibra, error, resumen) solo admin/tutor.
+- **Nuevo evento `solicitud`** (nueva / aprobada / rechazada) dirigido a quien puede gestionarla o a quien la pidió.
+- **Tema ntfy generado por el panel** (aleatorio, con token) para no usar temas adivinables; botón "mostrar QR" para suscribirse desde el móvil.
+- **Privacidad**: los avisos al tutor y al hermano no mezclan temas; el tema del admin es distinto.
+- **Migración**: las listas actuales pasan al admin como canal "Principal" sin perder reglas.
+- Sin internet no hay avisos si se usa ntfy.sh; opción de servidor ntfy propio en la LAN (opcional).
