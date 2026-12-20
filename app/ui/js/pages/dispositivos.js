@@ -45,16 +45,35 @@ async function saveDetails(h, patch, msg) {
   return r;
 }
 
+const nextIp = (ip) => { const p = String(ip).split("."); if (p.length !== 4) return ""; p[3] = String(Number(p[3]) + 1); return p.join("."); };
+
 function QuickEdit({ h, onClose }) {
-  const [f, setF] = useState({ name: h.name, type: h.user_type || h.type || "", fixed_ip: h.fixed_ip || "" });
-  const bad = f.fixed_ip.trim() && !isIp(f.fixed_ip);
+  const ms = h.members || [h];
+  const [f, setF] = useState({ name: h.name, type: h.user_type || h.type || "" });
+  const [ips, setIps] = useState(Object.fromEntries(ms.map((m) => [m.mac, m.fixed_ip || ""])));
+  const bad = ms.some((m) => ips[m.mac].trim() && !isIp(ips[m.mac]));
   const bind = (k) => ({ value: f[k], onInput: (e) => setF({ ...f, [k]: e.target.value }) });
-  const save = async () => { if (await saveDetails(h, { name: f.name.trim(), type: f.type.trim(), fixed_ip: f.fixed_ip.trim() || null }, "Datos guardados")) onClose(); };
+  const save = async () => {
+    for (const m of ms) if (!(await saveDetails(m, { name: f.name.trim(), type: f.type.trim(), fixed_ip: ips[m.mac].trim() || null }, ms.length > 1 ? `${m.interface}: guardado` : "Datos guardados"))) return;
+    onClose();
+  };
+  const conseq = () => { const first = ips[ms[0].mac].trim() || ms[0].ip; setIps(Object.fromEntries(ms.map((m, i) => [m.mac, i === 0 ? first : nextIp(ips[ms[i - 1].mac].trim() || first)]))); };
   return html`<${Dialog} title=${`Editar ${h.name}`} onClose=${onClose} actions=${html`<${Button} onClick=${onClose}>Cancelar<//><${Button} kind="primary" disabled=${bad || !f.name.trim()} onClick=${save}>Guardar<//>`}>
     <${Field} label="Nombre"><input class="input" autofocus ...${bind("name")} onKeyDown=${(e) => e.key === "Enter" && !bad && save()} /><//>
     <${Field} label="Tipo de aparato"><input class="input" ...${bind("type")} /><//>
-    <${Field} label="IP fija" error=${bad && "IP no válida"} hint=${`Vacío = IP variable. MAC: ${h.mac}`}><span class="row"><input class="input mono" placeholder="192.168.1.xx" ...${bind("fixed_ip")} />
-      <${Button} onClick=${() => setF({ ...f, fixed_ip: h.ip })}>Usar ${h.ip}<//></span><//><//>`;
+    ${ms.map((m) => html`<${Field} key=${m.mac} label=${ms.length > 1 ? `IP fija · ${m.interface}` : "IP fija"} error=${ips[m.mac].trim() && !isIp(ips[m.mac]) && "IP no válida"} hint=${`Vacío = IP variable. MAC: ${m.mac}`}>
+      <span class="row"><input class="input mono" placeholder="192.168.1.xx" value=${ips[m.mac]} onInput=${(e) => setIps({ ...ips, [m.mac]: e.target.value })} />
+      <${Button} onClick=${() => setIps({ ...ips, [m.mac]: m.ip })}>Usar ${m.ip}<//></span><//>`)}
+    ${ms.length > 1 && html`<div><${Button} icon="link" onClick=${conseq}>Dos IPs seguidas<//></div>`}<//>`;
+}
+
+function LinkDialog({ h, all, onClose }) {
+  const options = all.filter((x) => x.mac !== h.mac && !(h.members || []).some((m) => m.mac === x.mac));
+  const [other, setOther] = useState(options[0]?.mac || "");
+  const save = async () => { if (await act(() => api("/api/hosts/links", { method: "PUT", body: { macs: [h.mac, other] } }), "Unidos en una sola ficha")) { invalidate("/api/hosts"); onClose(); } };
+  return html`<${Dialog} title=${`Unir ${h.name} con otra MAC`} onClose=${onClose} actions=${html`<${Button} onClick=${onClose}>Cancelar<//><${Button} kind="primary" disabled=${!other} onClick=${save}>Unir<//>`}>
+    <p class="muted" style="margin:0">Para un aparato con Wi-Fi y cable: se verá como una sola fila y podrás darle dos IPs seguidas.</p>
+    ${options.length ? html`<${Field} label="La otra MAC"><select class="select" value=${other} onChange=${(e) => setOther(e.target.value)}>${options.map((x) => html`<option value=${x.mac}>${x.name} · ${x.interface} · ${x.mac}</option>`)}</select><//>` : html`<${Empty} icon="devices" title="No hay otros aparatos que unir" />`}<//>`;
 }
 
 /* ---------- parrilla de horario 7×24 ---------- */
@@ -154,9 +173,21 @@ export default function Dispositivos({ route }) {
   const [filter, setFilter] = useState("all");
   const [sort, setSort] = useState({ k: "ip", dir: 1 });
   const [sel, setSel] = useState(new Set());
-  const [editing, setEditing] = useState(null);
-  const all = res.data || [];
-  const open = route.sub ? all.find((h) => h.mac === route.sub) : null;
+  const [editing, setEditing] = useState(null), [linking, setLinking] = useState(null);
+  const raw = res.data || [];
+  const all = useMemo(() => {
+    const seen = new Set(), out = [];
+    for (const h of raw) {
+      if (seen.has(h.mac)) continue;
+      const members = [h, ...raw.filter((x) => h.linked_macs?.includes(x.mac) || x.linked_macs?.includes(h.mac))].filter((x, i, a) => a.findIndex((y) => y.mac === x.mac) === i);
+      members.forEach((m) => seen.add(m.mac));
+      if (members.length === 1) { out.push(h); continue; }
+      const main = members.find((m) => m.active) || members[0];
+      out.push({ ...main, members, active: members.some((m) => m.active), known: members.every((m) => m.known), block: members.some((m) => m.block === "always") ? "always" : main.block });
+    }
+    return out;
+  }, [raw]);
+  const open = route.sub ? all.find((h) => (h.members || [h]).some((m) => m.mac === route.sub)) : null;
 
   const rows = useMemo(() => {
     const n = norm(q);
@@ -180,6 +211,8 @@ export default function Dispositivos({ route }) {
       { icon: "edit", label: "Editar nombre, tipo e IP…", onClick: () => setEditing(h) },
       h.fixed_ip ? { icon: "x", label: `Quitar IP fija (${h.fixed_ip})`, onClick: () => saveDetails(h, { fixed_ip: null }, "IP fija quitada") }
         : { icon: "plug", label: `Fijar la IP actual (${h.ip})`, onClick: () => saveDetails(h, { fixed_ip: h.ip }, `${h.name} tendrá siempre ${h.ip}`) },
+      h.members ? { icon: "x", label: "Separar las MAC", onClick: () => act(() => api(`/api/hosts/links/${encodeURIComponent(h.mac)}`, { method: "DELETE" }), "Fichas separadas").then(() => invalidate("/api/hosts")) }
+        : { icon: "link", label: "Unir con otra MAC (Wi-Fi y cable)…", onClick: () => setLinking(h) },
       { icon: "list", label: "Abrir todos los detalles", onClick: () => go(`dispositivos/${h.mac}`) },
       { icon: "check", label: h.known ? "Marcar para revisar" : "Marcar como conocido", onClick: () => setKnown(h, !h.known) },
       { icon: "copy", label: "Copiar MAC", onClick: () => navigator.clipboard?.writeText(h.mac).then(() => toast("MAC copiada")) },
@@ -222,12 +255,13 @@ export default function Dispositivos({ route }) {
           <th><span class="sr-only">Acciones</span></th></tr></thead>
         <tbody>${rows.map((h) => html`<tr key=${h.mac} aria-selected=${sel.has(h.mac)} onDblClick=${() => go(`dispositivos/${h.mac}`)}>
           <td class="check-col"><${Check} checked=${sel.has(h.mac)} label=${html`<span class="sr-only">Seleccionar ${h.name}</span>`} onChange=${(v) => toggle(h.mac, v)} /></td>
-          <td><a class="name" href=${href("dispositivos", h.mac)}><span>${h.name}${!h.known && html` <${Pill} tone="warn">Sin revisar<//>`}</span><small class="mono">${h.mac}</small></a></td>
-          <td class="mono">${h.ip}</td><td class="mono">${h.fixed_ip ? h.fixed_ip : html`<span class="muted">—</span>`}</td><td>${h.interface}</td><td>${h.type || "—"}</td><td><${StateCell} h=${h} /></td>
+          <td><a class="name" href=${href("dispositivos", h.mac)}><span>${h.name}${h.members && html` <${Pill}>${h.members.length} MAC<//>`}${!h.known && html` <${Pill} tone="warn">Sin revisar<//>`}</span><small class="mono">${h.members ? h.members.map((m) => m.mac).join(" · ") : h.mac}</small></a></td>
+          <td class="mono">${h.ip}</td><td class="mono">${(h.members || [h]).some((m) => m.fixed_ip) ? (h.members || [h]).map((m) => m.fixed_ip || "—").join(" / ") : html`<span class="muted">—</span>`}</td><td>${h.interface}</td><td>${h.type || "—"}</td><td><${StateCell} h=${h} /></td>
           <td style="width:40px"><${IconButton} icon="more" label=${`Acciones de ${h.name}`} onClick=${(e) => menu(e, h)} /></td></tr>`)}</tbody></table></div>
       <div class="tbl-foot">${rows.length} de ${all.length} aparatos</div>`}
     <//>
     ${editing && html`<${QuickEdit} h=${editing} onClose=${() => setEditing(null)} />`}
+    ${linking && html`<${LinkDialog} h=${linking} all=${all} onClose=${() => setLinking(null)} />`}
     ${open && html`<${Inspector} h=${open} onClose=${() => go("dispositivos")} />`}
     ${route.sub && res.data && !open && html`<${Banner} tone="warn">No hay ningún aparato con la MAC ${route.sub}.<//>`}`;
 }
