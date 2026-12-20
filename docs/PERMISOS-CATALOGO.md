@@ -99,6 +99,20 @@ Riesgo: 🟢 lectura sin datos sensibles · 🟡 escribe o ve datos personales �
 - **Usuario básico (tu hermano):** `dispositivos.ver` y `actividad.ver_propia` en `Y`, `diagnostico.ejecutar`, `optimizar.usar`.
 - Nadie salvo admin: `dns.actividad`, `experto.xpath`, 🔴 de red, mantenimiento y router.
 
+## Añadido (20/12): comprobar dominio y solicitudes
+**`dns.comprobar_dominio`** (ámbito `Y`/`G`/dispositivo). El usuario escribe un dominio; el panel dice si se resuelve o está bloqueado y **por qué** (qué lista, regla, categoría o servicio de NextDNS), sin mostrar historial de nadie. Backend: la API de NextDNS no tiene "explicar bloqueo" directo; se resuelve comparando el dominio con listas de bloqueo/permitidos, servicios y categorías activas del perfil (y, si hace falta, una consulta DNS de prueba). Respuesta limitada: `{estado, motivo, regla}`; sin IPs de otros ni fechas de visitas. Con límite de consultas por usuario.
+
+**Solicitudes (tickets)** — permiso `solicitudes.crear` (todos) y `solicitudes.gestionar` (admin):
+- Desde "comprobar dominio", si está bloqueado: botón **Solicitar desbloqueo** + mensaje opcional. También un "Pedir ayuda" genérico (ej. "no me va X").
+- Tabla `requests(id, user, tipo, dominio, dispositivo, mensaje, estado, creada, resuelta_por, nota)`; estados: `pendiente`, `aprobada`, `rechazada`.
+- Al crearse llega un **aviso a ti** por los canales de Avisos que ya existen (`/api/notify`), y aparece un contador en la barra superior y una pantalla "Solicitudes".
+- **Aprobar** = un clic que añade el dominio a la lista de permitidos de NextDNS (si es de ese perfil/ámbito) y avisa al usuario; **Rechazar** con nota.
+- El tutor podría gestionar solicitudes de su grupo (`solicitudes.gestionar` con ámbito grupo), tú decides.
+- Anti-abuso: máximo N solicitudes pendientes por usuario, sin duplicados del mismo dominio.
+- Auditoría: quién pidió, quién aprobó, cuándo.
+
+Fases: va en la fase 3 (cuando existan usuarios), pero el comprobador de dominio puede salir antes en modo admin.
+
 ## Cosas que decidir
 1. **"Lo mío" (`Y`)**: hay que asignar aparatos a usuarios. Propuesta: campo `owner` en el dispositivo (o un grupo por usuario). ¿Grupo por persona o campo propietario?
 2. **QR/clave Wi-Fi:** ver la clave es sensible; propongo `wifi.ver` sin QR y `wifi.clave` aparte.
