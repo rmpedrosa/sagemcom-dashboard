@@ -1,0 +1,77 @@
+# Plan: usuarios, permisos, login y HTTPS
+
+Estado: **solo plan, nada programado**. Decisiones de base en `IDEAS-PENDIENTES.md`
+(usuarios locales, argon2, cookie firmada, sin servicios externos, sin passkeys, CA local).
+
+## 1. Fases (cada una se puede usar sola)
+
+| Fase | Qué entrega | Riesgo |
+|---|---|---|
+| 0 | Mapa de permisos: catálogo de acciones y de ámbitos | bajo |
+| 1 | Login + sesión + puerta única (pantallas redirigen a `/entrar`, `/api/*` da 401). Un solo usuario admin | medio |
+| 2 | Usuarios, roles y permisos con ámbito por grupo de dispositivos; comprobación en servidor | alto |
+| 3 | Pantalla "Usuarios" (admin): crear, bloquear, forzar cambio de contraseña, cerrar sesiones, registro de auditoría | medio |
+| 4 | HTTPS con CA local + abrir a la LAN | medio |
+
+Orden recomendado: 0 → 1 → 4 (HTTPS antes de abrir a la LAN) → 2 → 3.
+Mientras no esté la fase 4, el servidor sigue escuchando solo en `127.0.0.1`.
+
+## 2. Modelo de datos (SQLite, la misma base del historial)
+
+- `users(id, name, display_name, pw_hash, role_ids, disabled, must_change_pw, failed_count, locked_until, created_at, last_login)`
+- `roles(id, name, builtin)` y `role_perms(role_id, action, scope)`
+- `sessions(id_hash, user_id, created, last_seen, expires, ip, user_agent, revoked)` — en servidor, así bloquear a un usuario corta sus sesiones al instante.
+- `audit(ts, user, action, target, ok, ip)`
+
+Ámbito (`scope`): `*` (todo), `group:<nombre>` (los grupos ya existentes de `/api/extras/groups`) o `device:<mac>`.
+Acciones: `dispositivos.ver`, `dispositivos.editar`, `dispositivos.bloquear`, `control_parental.editar`, `wifi.ver`, `wifi.editar`, `dns.ver`, `dns.editar`, `dns.historial`, `router.reiniciar`, `usuarios.admin`… (la lista final sale de la fase 0).
+
+Regla: permiso = (acción, ámbito). Caso del padre: `control_parental.editar` con `group:hijos`.
+Peligrosas (reiniciar, restaurar, cambiar contraseña Wi-Fi, usuarios) solo admin por defecto. Historial DNS solo admin por defecto.
+
+## 3. Cómo se aplica en el backend
+
+- Una dependencia FastAPI `require(accion, ambito=...)` por endpoint; **no** hay permisos solo en la UI.
+- Middleware único: sin cookie válida → 401 en `/api/*`, 302 a `/entrar` en pantallas. Excepciones: `/entrar`, `/api/auth/*`, `/css`, `/fonts`, `/vendor`.
+- Endpoints con ámbito variable (p. ej. `PUT /api/hosts/{uid}/details`): se resuelve la MAC → grupos y se comprueba contra los permisos del usuario. Acciones en lote: se valida cada elemento.
+- Listados (dispositivos, actividad) se filtran a lo que el usuario puede ver.
+- `GET /api/auth/me` devuelve usuario y permisos; la UI oculta lo que no puede usar (ayuda, no seguridad).
+- Revisar los ~15 routers y asignar a cada endpoint su acción: es la parte larga de la fase 2. Test que falle si un endpoint nuevo no declara permiso.
+
+## 4. Login
+
+- Librería probada (hash, sesiones, cookies), no a mano. Candidatas: **FastAPI Users** o piezas sueltas (`argon2-cffi` + `itsdangerous`). Decidir en la fase 1 tras probar cuál encaja con SQLite síncrono y sin build; si FastAPI Users obliga a async/ORM, usar las piezas sueltas.
+- Cookie `HttpOnly`, `SameSite=Lax`, `Secure` con HTTPS; sesión deslizante (p. ej. 12 h, "recuérdame" 30 días).
+- Protección CSRF: `SameSite` + comprobar `Origin`/`Host` en métodos que escriben.
+- Límite de intentos por usuario e IP, bloqueo temporal; mensaje de error único.
+- Recuperación: `python -m app.auth reset-admin` en el PC. Administrador de emergencia local por si se pierde todo.
+- Primer arranque: si no hay usuarios, el comando `create-admin` los crea (no hay registro abierto).
+
+## 5. HTTPS
+
+- Nombre local fijo (`panel.casa` o similar) resuelto por DNS local o reescritura de NextDNS; el PC con IP fija (reserva en el router).
+- Certificado de CA propia: **Caddy** (CA interna, proxy inverso delante de uvicorn en 127.0.0.1) o **mkcert**. Decidir en la fase 4; Caddy renueva solo, mkcert es más simple.
+- Instalar el certificado raíz en los dispositivos que usarán el panel (móvil, tablet, otros PC).
+- Cortafuegos de Windows: solo red privada, solo el puerto HTTPS.
+- Cabeceras: HSTS (tras probar), `X-Content-Type-Options`, CSP.
+
+## 6. Interfaz
+
+- Pantalla `/entrar` (usuario, contraseña, recordar), cambio de contraseña obligatorio.
+- `/usuarios` (admin): lista, crear, roles, ámbitos por grupo, bloquear, forzar cambio, cerrar sesiones, restablecer. Selector de permisos tipo "token de GitHub": acción × ámbito.
+- Menú de usuario en la barra superior; la UI esconde acciones sin permiso.
+- Registro de auditoría visible en Mantenimiento.
+
+## 7. Pruebas
+
+- Matriz de tests: para cada rol, endpoints permitidos y denegados (incluidos los de ámbito por grupo y lotes).
+- Tests de sesión: expirada, revocada, usuario bloqueado, cambio forzado.
+- Test que recorre las rutas de FastAPI y exige que todas tengan permiso o estén en la lista pública.
+
+## 8. Preguntas abiertas (para ti)
+
+1. ¿Qué roles de partida? Propuesta: `admin`, `familia` (ve todo, edita lo suyo), `invitado de solo lectura`.
+2. ¿Quién más lo va a usar y desde qué dispositivos? (define cuántos certificados instalar).
+3. ¿Caddy o mkcert? Propongo Caddy salvo que no quieras otro programa en Windows.
+4. ¿El padre debe ver la actividad DNS de los hijos? (por defecto: no).
+5. ¿Nombre local del panel? (`panel.casa`, `router.casa`…).
