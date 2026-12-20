@@ -28,3 +28,17 @@ Revisado en el código (20/12/2026). Hay cosas que viven **en el router** y sigu
    - los bloqueos temporales largos se hacen con el **horario del router** cuando sea posible, para que no dependan del panel.
 3. **Aviso de que el panel se ha parado**: un servicio externo que espere un «latido» (o un segundo aparato) y avise por ntfy si deja de llegar. Opcional.
 4. **Mientras siga en Windows**: arranque automático con Windows, plan de energía sin suspensión, IP fija y firewall (ya previsto).
+
+## Decisión (20/12/2026): el PC no estará siempre encendido → datos solo del router y de NextDNS
+Principio: **ninguna pantalla depende de lo que el panel haya ido apuntando mientras estaba encendido.** La verdad está en dos sitios que sí están siempre en marcha:
+- **Router** (en directo): aparatos conectados, estado de la fibra, uptime del router y de la conexión, registro del router, horarios y bloqueos.
+- **NextDNS** (nube, con su propio historial según la retención del perfil): consultas por hora, bloqueadas, dominios, aparatos con perfil propio.
+
+Lo que guarda el panel y **sí** debe conservar (no son «datos del router»): usuarios, permisos, propietarios, grupos, notas, tipos, vínculos de MAC, automatizaciones. Van por MAC, en SQLite, con copia de seguridad.
+
+Consecuencias a aplicar:
+1. **Actividad e historial** (gráficas de DNS, dominios, tendencias) salen de la API de NextDNS, no de muestras del panel. Sin huecos por apagarse el PC.
+2. **Caídas de Internet y reinicios**: se deducen a posteriori del uptime de la conexión y del registro del router («Internet estuvo caído ~12 min a las 03:10»), no de un sondeo continuo. Tráfico: solo totales desde el último arranque del router (sin serie temporal propia).
+3. Las muestras que toma el panel (`collect`) pasan a ser **opcionales** y se etiquetan «desde que el panel está encendido».
+4. Los avisos que exigen vigilancia continua (**Internet caído en el momento**, intruso de madrugada, «te quedan 20 min») **solo funcionan con el panel encendido**: ni el router ni NextDNS pueden empujarlos. Se mantienen como «mientras el panel esté en marcha» y se dice claramente en la pantalla de Avisos. Cuando haya un aparato siempre encendido, bastará con moverlo allí.
+5. Bloqueos temporales: usar el horario del router siempre que se pueda (no depende del panel).
