@@ -43,3 +43,9 @@ Opciones, de menos a más peso:
 2. **Proveedor de identidad aparte** (Authelia, Pocket ID, Authentik, Keycloak): usuarios, passkeys y 2FA ya hechos; el panel solo valida el token (OIDC). Es otro servicio que mantener.
 3. **Entrar con Google** (OIDC): cómodo, pero Google no admite redirecciones a IPs ni a nombres privados como `.casa`, y **si se cae Internet no puedes entrar a diagnosticarlo**. Solo como opción extra, nunca la única.
 - En cualquier caso, un **administrador local de emergencia** que no dependa de Internet.
+
+### Decisión sobre el login (20/12/2026)
+- **Sin dependencias externas**: usuarios locales dentro del panel, contraseñas con hash `argon2`, sesión en cookie firmada. Nada de Google ni de servicios en Internet; debe funcionar con la conexión caída.
+- **Sin passkeys** (por ahora). Usuario y contraseña.
+- HTTPS con **certificado de una autoridad local** (Caddy interno o `mkcert`), nunca Let's Encrypt (necesitaría un dominio público y salir a Internet).
+- Recuperación: restablecer la contraseña del administrador con un comando en el propio PC, sin correo ni servicios externos.
