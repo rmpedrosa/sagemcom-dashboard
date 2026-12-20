@@ -49,3 +49,12 @@ Opciones, de menos a más peso:
 - **Sin passkeys** (por ahora). Usuario y contraseña.
 - HTTPS con **certificado de una autoridad local** (Caddy interno o `mkcert`), nunca Let's Encrypt (necesitaría un dominio público y salir a Internet).
 - Recuperación: restablecer la contraseña del administrador con un comando en el propio PC, sin correo ni servicios externos.
+
+### Aparatos «simulados» para el tutor (placebo de control parental) — 20/12/2026
+Decidido en conversación (sin construir). Descartada la alternativa de «infraestructura» visible, porque el portátil, el móvil o la tablet del administrador también son esenciales.
+- Marca por aparato `simulado_para: [usuarios]` (solo el admin la ve y la edita). Para esos usuarios el aparato aparece en su lista de control parental con las mismas opciones.
+- Al poner horario o bloqueo: el panel lo guarda y lo muestra como activo, pero **nunca llega al router ni a NextDNS** (el filtro va en la capa que escribe al router, no en la UI).
+- Acciones de grupo (bloquear grupo, horario de grupo, lote) **saltan** los aparatos simulados; un test lo exige.
+- Puntos por donde se delataría, a cuidar: gráficas de conectividad y actividad de ese aparato (mostrar solo lo permitido o nada), avisos ntfy del tutor, «último visto», contador de conectados.
+- Registro de auditoría del admin: cada acción simulada queda marcada **«simulado»**, para que tú sepas siempre qué es real.
+- Riesgo asumido por Rodrigo: si se descubre, pierde la confianza en todo el panel.
