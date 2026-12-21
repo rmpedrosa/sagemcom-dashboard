@@ -1,10 +1,23 @@
 import { html, useState, useEffect, useRef } from "./lib.js";
 import { Icon } from "./icons.js";
 import { ui, dismissToast, closeMenu } from "./store.js";
+import { useMe } from "./auth.js";
+
+/* ---------- permisos ---------- */
+// Lo que no puedes hacer no se muestra (el servidor además lo rechaza). `needs` en un control, o <Can a="…"> en una zona.
+export function Can({ a, children, otherwise = null }) {
+  const { can, ready } = useMe();
+  if (!ready) return null; // hasta saber quién eres no se pinta (así tampoco se piden datos que no te tocan)
+  return (Array.isArray(a) ? a.some(can) : can(a)) ? children : otherwise;
+}
 
 /* ---------- acciones ---------- */
 // onClick puede devolver una promesa: mientras tanto el botón queda ocupado y conserva su texto
-export function Button({ children, icon, kind = "", size = "", onClick, busy, class: extra = "", ...rest }) {
+export function Button(props) {
+  if (props.needs) { const { needs, ...rest } = props; return html`<${Can} a=${needs}><${ButtonBase} ...${rest} /><//>`; }
+  return html`<${ButtonBase} ...${props} />`;
+}
+function ButtonBase({ children, icon, kind = "", size = "", onClick, busy, class: extra = "", ...rest }) {
   const [running, setRunning] = useState(false);
   const alive = useRef(true);
   useEffect(() => () => { alive.current = false; }, []);
@@ -32,7 +45,12 @@ export function PasswordInput({ class: cls = "input", ...rest }) {
 }
 
 // onChange devuelve una promesa; si no devuelve nada o false (fallo), el interruptor vuelve a su valor
-export function Switch({ checked, onChange, label, disabled }) {
+export function Switch({ needs, ...props }) {
+  const { can } = useMe();
+  if (needs && !can(needs)) return html`<span class="muted" aria-label=${props.label || undefined}>${props.checked ? "Activado" : "Desactivado"}</span>`;
+  return html`<${SwitchBase} ...${props} />`;
+}
+function SwitchBase({ checked, onChange, label, disabled }) {
   const [v, setV] = useState(!!checked);
   const [busy, setBusy] = useState(false);
   useEffect(() => setV(!!checked), [checked]);
@@ -47,7 +65,12 @@ export function Switch({ checked, onChange, label, disabled }) {
   return html`<label class="switch"><input type="checkbox" role="switch" checked=${v} disabled=${disabled || busy} onChange=${change} />
     <span class="track"></span>${label && html`<span>${label}</span>`}</label>`;
 }
-export function Check({ checked, onChange, label, disabled }) {
+export function Check({ needs, ...props }) {
+  const { can } = useMe();
+  if (needs && !can(needs)) return html`<span class="muted">${props.label}: ${props.checked ? "sí" : "no"}</span>`;
+  return html`<${CheckBase} ...${props} />`;
+}
+function CheckBase({ checked, onChange, label, disabled }) {
   return html`<label class="check"><input type="checkbox" checked=${!!checked} disabled=${disabled} onChange=${(e) => onChange(e.target.checked)} /><span>${label}</span></label>`;
 }
 export function Segmented({ value, options, onChange, label }) {
@@ -70,9 +93,12 @@ export function Field({ label, hint, error, children, ...rest }) {
   return html`<label class="field" ...${rest}><span class="label">${label}</span>${children}
     ${error ? html`<span class="err" role="alert">${error}</span>` : hint ? html`<span class="hint">${hint}</span>` : null}</label>`;
 }
-export function Setting({ title, desc, children, scope }) {
+// `needs`: si no tienes ese permiso, la fila se queda como información (con `shown`, si lo hay) y sin el control
+export function Setting({ title, desc, children, scope, needs, shown }) {
+  const { can } = useMe();
+  const ctl = !needs || can(needs) ? children : shown;
   return html`<div class="setting"><div class="what"><b>${title} ${scope && html`<${Scope} kind=${scope} />`}</b>${desc && html`<span>${desc}</span>`}</div>
-    <div class="ctl">${children}</div></div>`;
+    <div class="ctl">${ctl}</div></div>`;
 }
 export function Scope({ kind }) {
   const m = { net: ["globe", "Toda la red", "net"], router: ["router", "Solo el router", ""], device: ["devices", "Solo este aparato", ""], dns: ["shield", "Perfil de NextDNS", ""] };

@@ -41,14 +41,14 @@ function ListRow({ l, cats, edit }) {
   const del = async () => { if (await ask({ title: `Borrar «${l.name}»`, body: "Dejará de recibir avisos.", confirm: "Borrar", danger: true }) && await act(() => api(`/api/notify/lists/${l.id}`, { method: "DELETE" }), "Lista borrada")) reload(); };
   return html`<div class="setting"><div class="what"><b>${l.name} ${l.status?.ok === false && html`<${Status} tone="bad">Último envío fallido<//>`}</b>
     <span class="mono">${l.server}/${l.topic}</span><span>${on} tipos de aviso${l.quiet?.enabled ? ` · silencio ${String(l.quiet.start).padStart(2, "0")}:00–${String(l.quiet.end).padStart(2, "0")}:00` : ""}</span></div>
-    <div class="ctl"><${Switch} checked=${l.enabled} onChange=${toggle} /><${Button} size="sm" onClick=${test}>Probar<//><${IconButton} icon="edit" label="Editar" onClick=${() => edit(l)} /><${IconButton} icon="trash" label="Borrar" onClick=${del} /></div></div>`;
+    <div class="ctl"><${Switch} needs="avisos.editar" checked=${l.enabled} onChange=${toggle} /><${Button} needs="avisos.probar" size="sm" onClick=${test}>Probar<//><${IconButton} needs="avisos.editar" icon="edit" label="Editar" onClick=${() => edit(l)} /><${IconButton} needs="avisos.editar" icon="trash" label="Borrar" onClick=${del} /></div></div>`;
 }
 
 export default function Avisos() {
   const res = useApi("/api/notify");
   const [editing, setEditing] = useState(null); // null | "new" | lista
   return html`<${PageHead} title="Avisos" desc="Notificaciones al móvil mediante ntfy cuando algo importante pasa en la red.">
-      <${Button} icon="plus" kind="primary" onClick=${() => setEditing("new")}>Nueva lista<//><//>
+      <${Button} needs="avisos.editar" icon="plus" kind="primary" onClick=${() => setEditing("new")}>Nueva lista<//><//>
     <${Panel} flush><${View} res=${res} rows=${3}>${(d) => d.lists.length ? html`<div class="divided">${d.lists.map((l) => html`<${ListRow} key=${l.id} l=${l} cats=${d.categories} edit=${setEditing} />`)}</div>`
       : html`<${Empty} icon="bell" title="Todavía no hay listas de avisos">Crea una lista con el tema de ntfy de tu móvil y elige qué quieres que te avise.<//>`}<//><//>
     ${editing && res.data && html`<${ListForm} list=${editing === "new" ? null : editing} cats=${res.data.categories} onClose=${() => setEditing(null)} />`}`;

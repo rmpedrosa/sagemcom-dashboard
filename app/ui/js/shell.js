@@ -13,10 +13,10 @@ const PAGE_NEEDS = { inicio: "red.ver", dispositivos: "dispositivos.ver", activi
 export const pageAllowed = (can, id) => can(PAGE_NEEDS[id]);
 
 export function Rail({ page }) {
-  const { can } = useMe();
+  const { can, ready } = useMe();
   const status = useApi("/api/status", { every: 10000 });
   const hosts = useApi("/api/hosts", { every: 30000 });
-  const health = useApi("/api/dns/health", { every: 60000 });
+  const health = useApi("/api/dns/health", { every: 60000, enabled: ready && can("dns.ver_config") });
   const active = (hosts.data || []).filter((h) => h.active).length;
   const warns = (health.data?.checks || []).filter((c) => c.tone === "warn" || c.tone === "bad").length;
   const badge = { dispositivos: hosts.data ? { n: active, tip: `${active} conectados` } : null, dns: warns ? { n: warns, tone: "warn", tip: `${warns} avisos de salud` } : null };

@@ -60,11 +60,11 @@ export default function Automatizaciones() {
   };
   const del = async (a) => { if (await ask({ title: `Borrar «${a.name}»`, confirm: "Borrar", danger: true })) save(items.filter((x) => x.id !== a.id), "Automatización borrada"); };
   return html`<${PageHead} title="Automatizaciones" desc="Tareas que el panel hace solo a la hora que le digas.">
-      <${Button} icon="plus" kind="primary" onClick=${() => setEditing("new")}>Nueva automatización<//><//>
+      <${Button} needs="auto.editar" icon="plus" kind="primary" onClick=${() => setEditing("new")}>Nueva automatización<//><//>
     <${Panel} flush><${View} res=${res} rows=${3}>${(list) => !list.length ? html`<${Empty} icon="timer" title="Sin automatizaciones">Por ejemplo: apagar el Wi-Fi de invitados cada noche o vigilar que haya Internet.<//>`
       : html`<div class="divided">${list.map((a) => html`<div class="setting" key=${a.id}><div class="what"><b>${a.name}</b>
         <span>${ACTION[a.action]?.[0] || a.action} · ${describe(a)}</span><span class="muted">${a.enabled ? (a.next_run ? `Próxima ejecución: ${dayhhmm(Date.parse(a.next_run) / 1000)}` : "") : "Pausada"}</span></div>
-        <div class="ctl"><${Switch} checked=${a.enabled} onChange=${(v) => save(items.map((x) => (x.id === a.id ? { ...x, enabled: v } : x)), v ? "Activada" : "Pausada")} />
-          <${Button} size="sm" icon="play" onClick=${() => run(a)}>Ejecutar ahora<//><${IconButton} icon="edit" label="Editar" onClick=${() => setEditing(a)} /><${IconButton} icon="trash" label="Borrar" onClick=${() => del(a)} /></div></div>`)}</div>`}<//><//>
+        <div class="ctl"><${Switch} needs="auto.editar" checked=${a.enabled} onChange=${(v) => save(items.map((x) => (x.id === a.id ? { ...x, enabled: v } : x)), v ? "Activada" : "Pausada")} />
+          <${Button} needs="auto.ejecutar" size="sm" icon="play" onClick=${() => run(a)}>Ejecutar ahora<//><${IconButton} needs="auto.editar" icon="edit" label="Editar" onClick=${() => setEditing(a)} /><${IconButton} needs="auto.editar" icon="trash" label="Borrar" onClick=${() => del(a)} /></div></div>`)}</div>`}<//><//>
     ${editing && html`<${Form} item=${editing === "new" ? null : editing} items=${items} onClose=${() => setEditing(null)} />`}`;
 }

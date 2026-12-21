@@ -1,6 +1,7 @@
 import { html } from "../lib.js";
 import { api, act, useApi, invalidate } from "../api.js";
-import { PageHead, Panel, Button, Field, Setting, Status, View, Pill, Empty, Banner, IconButton } from "../ui.js";
+import { PageHead, Panel, Button, Field, Setting, Status, View, Pill, Empty, Banner, IconButton, Can } from "../ui.js";
+import { useMe } from "../auth.js";
 import { useDraft, isIp } from "../forms.js";
 import { ask } from "../store.js";
 import { fmtUptime, fmtBytes, dbm, num } from "../format.js";
@@ -42,6 +43,7 @@ function Dhcp() {
     <${View} res=${res} rows=${3}>${(n) => html`<${DhcpForm} n=${n} />`}<//><//>`;
 }
 function DhcpForm({ n }) {
+  const { can } = useMe();
   const d = useDraft({ start: n.dhcp.start, end: n.dhcp.end, lease_time: n.dhcp.lease_time });
   const bad = !isIp(d.v.start) || !isIp(d.v.end);
   const save = async () => {
@@ -49,6 +51,8 @@ function DhcpForm({ n }) {
     const r = await act(() => api("/api/network/dhcp", { method: "PUT", body: { ...d.v, lease_time: Number(d.v.lease_time) } }), "DHCP actualizado");
     if (r) invalidate("/api/network");
   };
+  if (!can("red.dhcp")) return html`<dl class="kv" style="margin:0"><dt>Primera IP</dt><dd class="mono">${n.dhcp.start}</dd><dt>Última IP</dt><dd class="mono">${n.dhcp.end}</dd>
+    <dt>Duración de la IP</dt><dd>${(LEASES.find((l) => l[0] === n.dhcp.lease_time) || [0, `${n.dhcp.lease_time} s`])[1]}</dd><dt>Red</dt><dd>${n.lan.network} · router ${n.lan.ip}</dd></dl>`;
   return html`<div class="stack"><div class="row wrap">
       <${Field} label="Primera IP" error=${!isIp(d.v.start) && "IP no válida"}><input class="input mono" ...${d.bind("start")} /><//>
       <${Field} label="Última IP" error=${!isIp(d.v.end) && "IP no válida"}><input class="input mono" ...${d.bind("end")} /><//>
@@ -74,16 +78,16 @@ function Reservas() {
     <${View} res=${res} rows=${3}>${(n) => html`
       ${n.reservations.length ? html`<div class="table-wrap"><table class="tbl"><thead><tr><th>Aparato</th><th>MAC</th><th>IP</th><th></th></tr></thead>
         <tbody>${n.reservations.map((r) => html`<tr><td>${name(r.mac) || "—"}</td><td class="mono">${r.mac}</td><td class="mono">${r.ip}</td>
-          <td style="width:40px"><${IconButton} icon="trash" label=${`Quitar ${r.ip}`} onClick=${() => del(r)} /></td></tr>`)}</tbody></table></div>`
+          <td style="width:40px"><${IconButton} needs="dispositivos.ip_fija" icon="trash" label=${`Quitar ${r.ip}`} onClick=${() => del(r)} /></td></tr>`)}</tbody></table></div>`
         : html`<${Empty} icon="plug" title="Sin IPs fijas">También puedes fijarla desde los detalles de cada dispositivo.<//>`}
-      <div class="row wrap" style="padding:12px 16px;border-top:1px solid var(--line);align-items:flex-end">
+      <${Can} a="dispositivos.ip_fija"><div class="row wrap" style="padding:12px 16px;border-top:1px solid var(--line);align-items:flex-end">
         <${Field} label="MAC"><input class="input mono" placeholder="aa:bb:cc:dd:ee:ff" list="macs" ...${d.bind("mac")} /><//>
         <datalist id="macs">${(hosts.data || []).map((h) => html`<option value=${h.mac}>${h.name}</option>`)}</datalist>
         <${Field} label="IP" error=${d.v.ip && !isIp(d.v.ip) && "IP no válida"}><input class="input mono" placeholder="192.168.1.xx" ...${d.bind("ip")} /><//>
-        <${Button} icon="plus" kind="primary" disabled=${!d.v.mac.trim() || !isIp(d.v.ip)} onClick=${add}>Añadir<//></div>`}<//><//>`;
+        <${Button} icon="plus" kind="primary" disabled=${!d.v.mac.trim() || !isIp(d.v.ip)} onClick=${add}>Añadir<//></div><//>`}<//><//>`;
 }
 
 export default function Conexion() {
   return html`<${PageHead} title="Conexión" desc="Fibra, identidad de la red y reparto de direcciones." />
-    <div class="cols two"><div class="stack"><${Fibra} /><${Identidad} /></div><div class="stack"><${Dhcp} /><${Reservas} /></div></div>`;
+    <div class="cols two"><div class="stack"><${Fibra} /><${Can} a="diagnostico.ver"><${Identidad} /><//></div><div class="stack"><${Dhcp} /><${Reservas} /></div></div>`;
 }

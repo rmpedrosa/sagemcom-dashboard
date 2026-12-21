@@ -1,12 +1,13 @@
 import { html, useState } from "../lib.js";
 import { api, act, useApi, invalidate } from "../api.js";
-import { PageHead, Panel, Button, Field, Setting, Status, View, Pill, Empty, Switch, Tabs, Banner, SectionNav, PasswordInput } from "../ui.js";
+import { PageHead, Panel, Button, Field, Setting, Status, View, Pill, Empty, Switch, Tabs, Banner, SectionNav, PasswordInput, Can } from "../ui.js";
+import { useMe } from "../auth.js";
 import { useDraft } from "../forms.js";
 import { ask } from "../store.js";
 import { fmtUptime } from "../format.js";
 import { go } from "../nav.js";
 
-const TABS = [{ id: "router", label: "Router" }, { id: "red", label: "Hora y nombre en Internet" }, { id: "acceso", label: "Contraseña y copias" }, { id: "registro", label: "Registro" }, { id: "experto", label: "Experto" }];
+const ALL_TABS = [{ id: "router", label: "Router" }, { id: "red", label: "Hora y nombre en Internet" }, { id: "acceso", label: "Contraseña y copias" }, { id: "registro", label: "Registro" }, { id: "experto", label: "Experto" }];
 const put = (path, body, msg) => act(() => api(path, { method: "PUT", body }), msg).then((r) => (invalidate("/api/maintenance"), r));
 
 function RouterTab() {
@@ -23,14 +24,14 @@ function RouterTab() {
       <dt>Modelo</dt><dd>${s.data?.device.model || "—"}</dd><dt>Firmware</dt><dd>${d.info.firmware} (${d.info.internal_firmware})</dd><dt>Compilado</dt><dd>${d.info.build_date?.slice(0, 10)}</dd>
       <dt>Número de serie</dt><dd class="mono">${d.info.serial}</dd><dt>MAC</dt><dd class="mono">${d.info.mac}</dd><dt>Reinicios</dt><dd>${d.info.reboot_count}</dd>
       <dt>Encendido desde hace</dt><dd>${s.data ? fmtUptime(s.data.device.uptime) : "—"}</dd><dt>Memoria usada</dt><dd>${s.data ? `${s.data.device.mem_used_pct} %` : "—"}</dd></dl>`}<//><//></div>
-    <div class="stack"><${Panel} title="Reiniciar o restaurar" flush>
-      <${Setting} title="Reiniciar el router" desc="Soluciona muchos fallos. Se corta Internet unos minutos." scope="router"><${Button} kind="danger" icon="power" onClick=${reboot}>Reiniciar<//><//>
-      <${Setting} title="Restaurar de fábrica" desc="Borra toda la configuración. No se puede deshacer."><${Button} kind="danger" onClick=${reset}>Restaurar…<//><//><//></div></div>`;
+    <${Can} a=${["router.reiniciar", "router.factory_reset"]}><div class="stack"><${Panel} title="Reiniciar o restaurar" flush>
+      <${Can} a="router.reiniciar"><${Setting} title="Reiniciar el router" desc="Soluciona muchos fallos. Se corta Internet unos minutos." scope="router"><${Button} kind="danger" icon="power" onClick=${reboot}>Reiniciar<//><//><//>
+      <${Can} a="router.factory_reset"><${Setting} title="Restaurar de fábrica" desc="Borra toda la configuración. No se puede deshacer."><${Button} kind="danger" onClick=${reset}>Restaurar…<//><//><//><//></div><//></div>`;
 }
 
 function RedTab() {
   const m = useApi("/api/maintenance");
-  return html`<div class="cols two"><${View} res=${m} rows=${4}>${(d) => html`<div class="stack"><${Ntp} d=${d} /><${Syslog} d=${d} /></div><${Dyndns} d=${d} />`}<//></div>`;
+  return html`<div class="cols two"><${View} res=${m} rows=${4}>${(d) => html`<${Can} a="mantenimiento.config" otherwise=${html`<${Banner} tone="info">Estos ajustes solo los cambia quien tenga permiso para ello.<//>`}><div class="stack"><${Ntp} d=${d} /><${Syslog} d=${d} /></div><${Dyndns} d=${d} /><//>`}<//></div>`;
 }
 function Ntp({ d }) {
   const f = useDraft({ servers: d.time.servers.join(", ") });
@@ -62,12 +63,12 @@ function AccesoTab() {
   const f = useDraft({ old: "", new: "", again: "" });
   const bad = f.v.new.length < 8 || f.v.new !== f.v.again || !f.v.old;
   const save = async () => { if (await act(() => api("/api/maintenance/password", { method: "POST", body: { old: f.v.old, new: f.v.new } }), "Contraseña cambiada")) f.setAll({ old: "", new: "", again: "" }); };
-  return html`<div class="cols two"><${Panel} title="Contraseña del router" desc="La que usas para entrar en su panel"><div class="stack">
+  return html`<div class="cols two"><${Can} a="router.contrasena"><${Panel} title="Contraseña del router" desc="La que usas para entrar en su panel"><div class="stack">
     <${Field} label="Contraseña actual"><${PasswordInput} class="input" autocomplete="current-password" ...${f.bind("old")} /><//>
     <${Field} label="Contraseña nueva" error=${f.v.new && f.v.new.length < 8 && "Mínimo 8 caracteres"}><${PasswordInput} class="input" autocomplete="new-password" ...${f.bind("new")} /><//>
     <${Field} label="Repítela" error=${f.v.again && f.v.again !== f.v.new && "No coinciden"}><${PasswordInput} class="input" autocomplete="new-password" ...${f.bind("again")} /><//>
-    <div><${Button} kind="primary" disabled=${bad} onClick=${save}>Cambiar contraseña<//></div></div><//>
-    <${Panel} title="Copia de seguridad" desc="Guarda la configuración del router en un archivo"><a class="btn" href="/api/maintenance/backup" download>Descargar copia</a><//></div>`;
+    <div><${Button} kind="primary" disabled=${bad} onClick=${save}>Cambiar contraseña<//></div></div><//><//>
+    <${Can} a="mantenimiento.copia"><${Panel} title="Copia de seguridad" desc="Guarda la configuración del router en un archivo"><a class="btn" href="/api/maintenance/backup" download>Descargar copia</a><//><//></div>`;
 }
 
 function Registro() {
@@ -86,7 +87,11 @@ function Experto() {
       ${out && !out.error && html`<pre class="mono" style="margin:0;padding:12px;background:var(--raised);border-radius:var(--r-1);overflow:auto;max-height:400px">${typeof out.value === "string" ? out.value : JSON.stringify(out.value, null, 2)}</pre>`}</div><//></div>`;
 }
 
+const TAB_NEEDS = { router: null, red: "mantenimiento.config", acceso: ["router.contrasena", "mantenimiento.copia"], registro: "diagnostico.ver", experto: "experto.xpath" };
 export default function Mantenimiento({ route }) {
+  const { can } = useMe();
+  const ok = (n) => !n || (Array.isArray(n) ? n.some(can) : can(n));
+  const TABS = ALL_TABS.filter((t) => ok(TAB_NEEDS[t.id]));
   const tab = TABS.some((t) => t.id === route.sub) ? route.sub : "router";
   return html`<${PageHead} title="Mantenimiento" desc="Reinicios, hora, contraseñas y herramientas avanzadas." />
     <div class="stack"><${Tabs} tabs=${TABS} value=${tab} onChange=${(t) => go(`mantenimiento/${t}`)} />

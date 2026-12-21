@@ -1,7 +1,7 @@
 import { html, useState } from "../lib.js";
 import { Icon } from "../icons.js";
 import { api, act, useApi, invalidate } from "../api.js";
-import { PageHead, Panel, Button, Field, Setting, Status, View, Pill, Empty, Banner, Switch, Tabs, SectionNav, IconButton, Check, Skel, Segmented, copy } from "../ui.js";
+import { PageHead, Panel, Button, Field, Setting, Status, View, Pill, Empty, Banner, Switch, Tabs, SectionNav, IconButton, Check, Skel, Segmented, Can, copy } from "../ui.js";
 import { ui, ask, toast } from "../store.js";
 import { SECURITY_LABELS } from "../dns-demo.js";
 import { go, href } from "../nav.js";
@@ -12,7 +12,7 @@ const SECTIONS = [
   { id: "listas", label: "Listas" }, { id: "nombres", label: "Nombres locales" }, { id: "registros", label: "Registros" }, { id: "perfiles", label: "Perfiles y acceso" },
 ];
 const setPath = (path, value, msg = "Guardado") => act(() => api("/api/dns/settings", { method: "PATCH", body: { path, value } }), msg).then((r) => (invalidate("/api/dns/settings"), invalidate("/api/dns/health"), r));
-const Sw = ({ s, path, ...p }) => html`<${Switch} ...${p} checked=${path.split(".").reduce((o, k) => o?.[k], s)} onChange=${(v) => setPath(path, v)} />`;
+const Sw = ({ s, path, ...p }) => html`<${Switch} needs="dns.editar_ajustes" ...${p} checked=${path.split(".").reduce((o, k) => o?.[k], s)} onChange=${(v) => setPath(path, v)} />`;
 const pretty = (id) => String(id).replace(/[-_]+/g, " ").replace(/^./, (c) => c.toUpperCase());
 const listName = (cat, id) => cat?.blocklists.find((b) => b.id === id)?.name || pretty(id);
 const label = (cat, id) => cat.categories.find((c) => c[0] === id)?.[1] || id;
@@ -35,8 +35,8 @@ function Servidores() {
         <${Status} tone=${using ? "ok" : "warn"}>${using ? "Toda la red usa NextDNS" : "La red no usa NextDNS"}<//>
         <dl class="kv" style="margin:0"><dt>Repartidos ahora</dt><dd class="mono">${cur.join(", ") || "—"}</dd><dt>Del operador</dt><dd class="mono">${op.join(", ") || "—"}</dd><dt>De NextDNS</dt><dd class="mono">${nd.join(", ") || "…"}</dd></dl>
         ${demo && html`<${Banner} tone="warn">Los datos de NextDNS son de ejemplo, así que aquí no se escribe nada en el router. Verás este botón activo cuando el panel esté conectado a tu cuenta.<//>`}
-        <div class="row wrap">${using ? html`<${Button} disabled=${demo || !op.length} onClick=${() => apply(op, "Volver a los DNS del operador", "La red dejará de pasar por NextDNS.")}>Volver a los DNS del operador<//>`
-          : html`<${Button} kind="primary" disabled=${demo || !nd.length} onClick=${() => apply(nd, "Usar NextDNS en toda la red", "Los aparatos recibirán los DNS de NextDNS al renovar su IP. El perfil usado será el de la red.")}>Usar NextDNS en toda la red<//>`}</div></div>`}<//><//></div>
+        <div class="row wrap">${using ? html`<${Button} needs="red.dns" disabled=${demo || !op.length} onClick=${() => apply(op, "Volver a los DNS del operador", "La red dejará de pasar por NextDNS.")}>Volver a los DNS del operador<//>`
+          : html`<${Button} needs="red.dns" kind="primary" disabled=${demo || !nd.length} onClick=${() => apply(nd, "Usar NextDNS en toda la red", "Los aparatos recibirán los DNS de NextDNS al renovar su IP. El perfil usado será el de la red.")}>Usar NextDNS en toda la red<//>`}</div></div>`}<//><//></div>
     <div class="stack"><${Panel} title="Datos de tu perfil" desc="Para configurar un aparato a mano"><${View} res=${setup} rows=${4}>${(s) => html`<dl class="kv" style="margin:0">
       <dt>IPv4</dt><dd class="mono">${s.servers.join(", ")}</dd><dt>IPv6</dt><dd class="mono">${s.ipv6.join(", ")}</dd>
       <dt>DNS cifrado (DoH)</dt><dd class="mono">${s.doh} <${IconButton} icon="copy" label="Copiar" onClick=${() => copy(s.doh, toast)} /></dd></dl>`}<//><//>
@@ -51,14 +51,14 @@ function Filtrado() {
   return html`<${View} res=${st} rows=${6}>${(s) => html`<div class="cols two"><div class="stack">
     <${Panel} title="Listas de bloqueo" desc="Qué anuncios y rastreadores se bloquean" flush>
       ${s.privacy.blocklists.map((id) => html`<div class="setting" key=${id}><div class="what"><b>${listName(cat.data, id)}</b><span>${cat.data?.blocklists.find((b) => b.id === id)?.desc || ""}</span></div>
-        <div class="ctl"><${IconButton} icon="trash" label=${`Quitar ${id}`} onClick=${() => rmList(s, id)} /></div></div>`)}
-      <div class="panel-body" style="border-top:1px solid var(--line)"><${Field} label="Añadir una lista"><select class="select" value="" onChange=${(e) => e.target.value && addList(s, e.target.value)}>
-        <option value="">Elige una lista…</option>${(cat.data?.blocklists || []).filter((b) => !s.privacy.blocklists.includes(b.id)).map((b) => html`<option value=${b.id}>${b.name}</option>`)}</select><//></div><//>
+        <div class="ctl"><${IconButton} needs="dns.editar_ajustes" icon="trash" label=${`Quitar ${id}`} onClick=${() => rmList(s, id)} /></div></div>`)}
+      <${Can} a="dns.editar_ajustes"><div class="panel-body" style="border-top:1px solid var(--line)"><${Field} label="Añadir una lista"><select class="select" value="" onChange=${(e) => e.target.value && addList(s, e.target.value)}>
+        <option value="">Elige una lista…</option>${(cat.data?.blocklists || []).filter((b) => !s.privacy.blocklists.includes(b.id)).map((b) => html`<option value=${b.id}>${b.name}</option>`)}</select><//></div><//><//>
     <${Panel} title="Privacidad" flush>
       <${Setting} title="Bloquear rastreadores disfrazados (CNAME)"><${Sw} s=${s} path="privacy.disguisedTrackers" /><//>
       <${Setting} title="Bloquear dominios de anuncios rotatorios"><${Sw} s=${s} path="privacy.rotatingAdDomains" /><//>
       <${Setting} title="Permitir métricas de afiliados" desc="Los enlaces de afiliados se dejan pasar"><${Sw} s=${s} path="privacy.allowAffiliate" /><//>
-      <div class="panel-body" style="border-top:1px solid var(--line)"><b>Rastreadores nativos</b><div class="row wrap" style="margin-top:8px">${(cat.data?.natives || []).map((n) => html`<${Check} key=${n.id} label=${n.name} checked=${s.privacy.natives.includes(n.id)}
+      <div class="panel-body" style="border-top:1px solid var(--line)"><b>Rastreadores nativos</b><div class="row wrap" style="margin-top:8px">${(cat.data?.natives || []).map((n) => html`<${Check} needs="dns.editar_ajustes" key=${n.id} label=${n.name} checked=${s.privacy.natives.includes(n.id)}
         onChange=${(v) => setPath("privacy.natives", v ? [...s.privacy.natives, n.id] : s.privacy.natives.filter((x) => x !== n.id))} />`)}</div></div><//></div>
     <div class="stack"><${Panel} title="Seguridad" desc="Protecciones contra amenazas" flush>${Object.entries(SECURITY_LABELS).map(([k, [t, d]]) => html`<${Setting} key=${k} title=${t} desc=${d}><${Sw} s=${s} path=${`security.${k}`} /><//>`)}<//>
       <${Panel} title="Rendimiento y página de bloqueo" flush>
@@ -74,10 +74,10 @@ function Parental() {
   const Block = ({ kind, items, options, title, desc }) => html`<${Panel} title=${title} desc=${desc} flush>
     ${items.length ? html`<div class="table-wrap"><table class="tbl"><thead><tr><th>${kind === "services" ? "Servicio" : "Categoría"}</th><th>Bloqueado</th><th>Solo en ocio</th><th></th></tr></thead><tbody>
       ${items.map((i) => html`<tr key=${i.id}><td>${kind === "services" ? cap(i.id) : label(cat.data, i.id)}</td>
-        <td><${Switch} checked=${i.active} onChange=${(v) => act_(kind, "PATCH", i.id, { active: v })} /></td><td><${Switch} checked=${i.recreation} onChange=${(v) => act_(kind, "PATCH", i.id, { recreation: v })} /></td>
-        <td style="width:40px"><${IconButton} icon="trash" label=${`Quitar ${i.id}`} onClick=${() => act_(kind, "DELETE", i.id)} /></td></tr>`)}</tbody></table></div>` : html`<${Empty} icon="shield" title="Nada bloqueado" />`}
-    <div class="panel-body" style="border-top:1px solid var(--line)"><select class="select" aria-label="Añadir" value="" onChange=${(e) => e.target.value && act_(kind, "POST", null, { id: e.target.value })}>
-      <option value="">Añadir…</option>${options.filter((o) => !items.some((i) => i.id === o[0])).map((o) => html`<option value=${o[0]}>${o[1]}</option>`)}</select></div><//>`;
+        <td><${Switch} needs="dns.editar_ajustes" checked=${i.active} onChange=${(v) => act_(kind, "PATCH", i.id, { active: v })} /></td><td><${Switch} needs="dns.editar_ajustes" checked=${i.recreation} onChange=${(v) => act_(kind, "PATCH", i.id, { recreation: v })} /></td>
+        <td style="width:40px"><${IconButton} needs="dns.editar_ajustes" icon="trash" label=${`Quitar ${i.id}`} onClick=${() => act_(kind, "DELETE", i.id)} /></td></tr>`)}</tbody></table></div>` : html`<${Empty} icon="shield" title="Nada bloqueado" />`}
+    <${Can} a="dns.editar_ajustes"><div class="panel-body" style="border-top:1px solid var(--line)"><select class="select" aria-label="Añadir" value="" onChange=${(e) => e.target.value && act_(kind, "POST", null, { id: e.target.value })}>
+      <option value="">Añadir…</option>${options.filter((o) => !items.some((i) => i.id === o[0])).map((o) => html`<option value=${o[0]}>${o[1]}</option>`)}</select></div><//><//>`;
   return html`<${View} res=${st} rows=${6}>${(s) => !cat.data ? html`<${Skel} />` : html`<div class="cols two"><div class="stack">
     <${Block} kind="services" items=${s.parental.services} options=${cat.data.services.map((x) => [x, cap(x)])} title="Aplicaciones" desc="Bloquea apps y webs concretas en el perfil" />
     <${Block} kind="categories" items=${s.parental.categories} options=${cat.data.categories} title="Categorías" desc="Bloquea tipos de contenido" /></div>
@@ -98,10 +98,10 @@ function Listas() {
   const del = async (i) => { if (await act(() => api(`/api/dns/lists/${which}/${encodeURIComponent(i.id)}`, { method: "DELETE" }), "Dominio quitado")) reload(); };
   return html`<div class="stack"><${Tabs} tabs=${[{ id: "deny", label: "Bloqueados" }, { id: "allow", label: "Permitidos" }]} value=${which} onChange=${setWhich} />
     <${Panel} title=${which === "deny" ? "Dominios bloqueados" : "Dominios permitidos"} desc=${which === "deny" ? "Siempre se bloquean, incluidos sus subdominios" : "Nunca se bloquean, aunque estén en una lista"} flush>
-      <div class="row wrap" style="padding:12px 16px;border-bottom:1px solid var(--line)"><div class="search"><${Icon} name="plus" /><input class="input mono" placeholder="ejemplo.com" aria-label="Dominio" value=${dom} onInput=${(e) => setDom(e.target.value)} onKeyDown=${(e) => e.key === "Enter" && dom.trim() && add()} /></div>
-        <${Button} kind="primary" disabled=${!dom.trim()} onClick=${add}>${which === "deny" ? "Bloquear" : "Permitir"}<//></div>
-      <${View} res=${res} rows=${4}>${(list) => list.length ? html`<div class="table-wrap"><table class="tbl"><tbody>${list.map((i) => html`<tr key=${i.id}><td class="mono">${i.id}</td><td style="width:90px"><${Switch} checked=${i.active} onChange=${(v) => tog(i, v)} /></td>
-        <td style="width:40px"><${IconButton} icon="trash" label=${`Quitar ${i.id}`} onClick=${() => del(i)} /></td></tr>`)}</tbody></table></div>` : html`<${Empty} icon="list" title="Lista vacía" />`}<//><//></div>`;
+      <${Can} a="dns.listas"><div class="row wrap" style="padding:12px 16px;border-bottom:1px solid var(--line)"><div class="search"><${Icon} name="plus" /><input class="input mono" placeholder="ejemplo.com" aria-label="Dominio" value=${dom} onInput=${(e) => setDom(e.target.value)} onKeyDown=${(e) => e.key === "Enter" && dom.trim() && add()} /></div>
+        <${Button} kind="primary" disabled=${!dom.trim()} onClick=${add}>${which === "deny" ? "Bloquear" : "Permitir"}<//></div><//>
+      <${View} res=${res} rows=${4}>${(list) => list.length ? html`<div class="table-wrap"><table class="tbl"><tbody>${list.map((i) => html`<tr key=${i.id}><td class="mono">${i.id}</td><td style="width:90px"><${Switch} needs="dns.listas" checked=${i.active} onChange=${(v) => tog(i, v)} /></td>
+        <td style="width:40px"><${IconButton} needs="dns.listas" icon="trash" label=${`Quitar ${i.id}`} onClick=${() => del(i)} /></td></tr>`)}</tbody></table></div>` : html`<${Empty} icon="list" title="Lista vacía" />`}<//><//></div>`;
 }
 
 /* ---------- Nombres locales ---------- */
@@ -112,9 +112,9 @@ function Nombres() {
   const del = async (r) => { if (await ask({ title: `Quitar ${r.name}`, confirm: "Quitar", danger: true }) && await act(() => api(`/api/dns/rewrites/${r.id}`, { method: "DELETE" }), "Quitado")) invalidate("/api/dns/rewrites"); };
   return html`<${Panel} title="Nombres locales" desc="Haz que un nombre apunte a un aparato de tu red, por ejemplo nas.casa → 192.168.1.10" flush>
     <${View} res=${res} rows=${3}>${(l) => l.length ? html`<div class="table-wrap"><table class="tbl"><thead><tr><th>Nombre</th><th>Tipo</th><th>Apunta a</th><th></th></tr></thead><tbody>${l.map((r) => html`<tr key=${r.id}><td class="mono">${r.name}</td><td>${r.type}</td><td class="mono">${r.content}</td>
-      <td style="width:40px"><${IconButton} icon="trash" label=${`Quitar ${r.name}`} onClick=${() => del(r)} /></td></tr>`)}</tbody></table></div>` : html`<${Empty} icon="dns" title="Sin nombres locales" />`}<//>
-    <div class="row wrap" style="padding:12px 16px;border-top:1px solid var(--line);align-items:flex-end"><${Field} label="Nombre"><input class="input mono" placeholder="nas.casa" value=${n} onInput=${(e) => setN(e.target.value)} /><//>
-      <${Field} label="Dirección"><input class="input mono" placeholder="192.168.1.10" value=${c} onInput=${(e) => setC(e.target.value)} /><//><${Button} icon="plus" kind="primary" disabled=${!n.trim() || !c.trim()} onClick=${add}>Añadir<//></div><//>`;
+      <td style="width:40px"><${IconButton} needs="dns.reescrituras" icon="trash" label=${`Quitar ${r.name}`} onClick=${() => del(r)} /></td></tr>`)}</tbody></table></div>` : html`<${Empty} icon="dns" title="Sin nombres locales" />`}<//>
+    <${Can} a="dns.reescrituras"><div class="row wrap" style="padding:12px 16px;border-top:1px solid var(--line);align-items:flex-end"><${Field} label="Nombre"><input class="input mono" placeholder="nas.casa" value=${n} onInput=${(e) => setN(e.target.value)} /><//>
+      <${Field} label="Dirección"><input class="input mono" placeholder="192.168.1.10" value=${c} onInput=${(e) => setC(e.target.value)} /><//><${Button} icon="plus" kind="primary" disabled=${!n.trim() || !c.trim()} onClick=${add}>Añadir<//></div><//><//>`;
 }
 
 /* ---------- Registros ---------- */
@@ -124,10 +124,10 @@ function Registros() {
   const clear = async () => { if (await ask({ title: "Borrar todos los registros", body: "Se elimina el historial de consultas de este perfil. No se puede deshacer.", confirm: "Borrar registros", danger: true, typed: "BORRAR" }) && await act(() => api("/api/dns/logs", { method: "DELETE" }), "Registros borrados")) invalidate("/api/dns"); };
   return html`<${View} res=${st} rows=${4}>${(s) => html`<div class="cols two"><${Panel} title="Registros de consultas" desc="Lo que alimenta Actividad" flush>
     <${Setting} title="Guardar registros" desc="Sin ellos no hay analíticas ni historial"><${Sw} s=${s} path="logs.enabled" /><//>
-    <${Setting} title="Cuánto tiempo guardarlos"><select class="select" aria-label="Retención" value=${s.logs.retention} onChange=${(e) => setPath("logs.retention", Number(e.target.value))}>${RET.map(([v, l]) => html`<option value=${v}>${l}</option>`)}</select><//>
+    <${Setting} title="Cuánto tiempo guardarlos" needs="dns.editar_ajustes" shown=${(RET.find((r) => r[0] === s.logs.retention) || [0, `${s.logs.retention} s`])[1]}><select class="select" aria-label="Retención" value=${s.logs.retention} onChange=${(e) => setPath("logs.retention", Number(e.target.value))}>${RET.map(([v, l]) => html`<option value=${v}>${l}</option>`)}</select><//>
     <${Setting} title="No guardar las IP de los aparatos"><${Sw} s=${s} path="logs.drop.ip" /><//>
     <${Setting} title="No guardar los dominios" desc="Solo cuenta cuántas consultas hubo"><${Sw} s=${s} path="logs.drop.domain" /><//><//>
-    <div class="stack"><${Panel} title="Ver y borrar"><div class="row wrap"><${Button} icon="activity" onClick=${() => go("actividad/directo")}>Ver consultas en directo<//><${Button} kind="danger" icon="trash" onClick=${clear}>Borrar registros<//></div><//></div></div>`}<//>`;
+    <div class="stack"><${Panel} title="Ver y borrar"><div class="row wrap"><${Button} icon="activity" onClick=${() => go("actividad/directo")}>Ver consultas en directo<//><${Button} needs="dns.logs_borrar" kind="danger" icon="trash" onClick=${clear}>Borrar registros<//></div><//></div></div>`}<//>`;
 }
 
 /* ---------- Perfiles y acceso ---------- */
