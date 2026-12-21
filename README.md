@@ -4,6 +4,8 @@ Dashboard local para controlar y automatizar el router **Sagemcom F@st 5657** (M
 usando la API interna XMO (`POST /cgi/json-req`) que usa la propia web del router. Cada función replica
 lo que hace la web oficial (sacado de `scripts.js`, `gui-api.js`, `xmo.js` y las plantillas `views/*.html`).
 
+> **¿Retomas el proyecto?** Empieza por [`docs/RETOMAR.md`](docs/RETOMAR.md).
+
 ## Puesta en marcha
 
 ```bash
