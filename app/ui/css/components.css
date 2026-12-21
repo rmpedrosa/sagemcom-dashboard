@@ -308,3 +308,7 @@ details.fold > summary { padding: 0 16px; }
 .filters .select { width: auto; min-width: 150px; max-width: 100%; }
 .tbl-foot .muted { margin-left: auto; text-align: right; }
 @media (max-width: 880px) { .tbl-foot .muted { display: none; } }
+
+/* Menú contextual: que no se estreche al abrirse junto al borde derecho */
+.menu { width: max-content; max-width: calc(100vw - 16px); }
+.menu button, .menu a { white-space: nowrap; }
