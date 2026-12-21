@@ -155,9 +155,15 @@ def access():
 # ---- ajustes -----------------------------------------------------------------------------
 
 _SECTIONS = {"security": "security", "privacy": "privacy", "parental": "parentalControl"}
+_ID_LISTS = ("blocklists", "natives")  # dentro de privacy: array de {id}, se editan alta a alta
 _MISC = {"blockPage": ("settings/blockPage", "enabled"), "cacheBoost": ("settings/performance", "cacheBoost"),
          "cnameFlattening": ("settings/performance", "cnameFlattening"), "ecs": ("settings/performance", "ecs"),
          "web3": ("settings/web3", None)}
+
+
+def _ids(items) -> list[str]:
+    """NextDNS devuelve blocklists y natives como [{"id": ...}]; la interfaz trabaja con la lista de ids."""
+    return [i["id"] if isinstance(i, dict) else str(i) for i in (items or [])]
 
 
 @api.get("/settings")
@@ -166,7 +172,10 @@ def get_settings():
     d = _wrap(lambda: client().get(f"/profiles/{pid}")) or {}
     s = d.get("settings") or {}
     perf = s.get("performance") or {}
-    return {"security": d.get("security", {}), "privacy": d.get("privacy", {}), "parental": d.get("parentalControl", {}),
+    privacy = dict(d.get("privacy") or {})
+    for k in _ID_LISTS:
+        privacy[k] = _ids(privacy.get(k))
+    return {"security": d.get("security", {}), "privacy": privacy, "parental": d.get("parentalControl", {}),
             "logs": s.get("logs", {}), "misc": {"blockPage": (s.get("blockPage") or {}).get("enabled"), **{k: perf.get(k) for k in ("cacheBoost", "cnameFlattening", "ecs")}, "web3": s.get("web3")}}
 
 
@@ -179,6 +188,15 @@ class SettingBody(BaseModel):
 def patch_settings(body: SettingBody):
     pid = net_profile()
     section, _, key = body.path.partition(".")
+    if section == "privacy" and key in _ID_LISTS:
+        if not isinstance(body.value, list) or not all(isinstance(v, str) for v in body.value):
+            raise HTTPException(400, "Se esperaba una lista de identificadores")
+        current = _ids((_wrap(lambda: client().get(f"/profiles/{pid}")) or {}).get("privacy", {}).get(key))
+        for add in [v for v in dict.fromkeys(body.value) if v not in current]:
+            _wrap(lambda add=add: client().post(f"/profiles/{pid}/privacy/{key}", {"id": add}))
+        for rm in [v for v in current if v not in body.value]:
+            _wrap(lambda rm=rm: client().delete(f"/profiles/{pid}/privacy/{key}/{rm}"))
+        return {"ok": True}
     if section in _SECTIONS and key:
         url, payload = f"/profiles/{pid}/{_SECTIONS[section]}", {key: body.value} if "." not in key else None
         if payload is None:
@@ -192,6 +210,83 @@ def patch_settings(body: SettingBody):
         raise HTTPException(400, "Ajuste no soportado")
     _wrap(lambda: client().patch(url, payload))
     return {"ok": True}
+
+
+# ---- control parental (aplicaciones y categorías) -------------------------------------------
+
+_PARENTAL = ("services", "categories")
+
+
+class ParentalBody(BaseModel):
+    id: str
+    active: bool = True
+    recreation: bool = False
+
+
+class ParentalPatch(BaseModel):
+    active: bool | None = None
+    recreation: bool | None = None
+
+
+def _kind(k: str) -> str:
+    if k not in _PARENTAL:
+        raise HTTPException(404, "Tipo desconocido")
+    return k
+
+
+@api.post("/parental/{k}")
+def parental_add(k: str, body: ParentalBody):
+    pid = net_profile()
+    _wrap(lambda: client().post(f"/profiles/{pid}/parentalControl/{_kind(k)}",
+                                {"id": body.id.strip().lower(), "active": body.active, "recreation": body.recreation}))
+    return {"ok": True}
+
+
+@api.patch("/parental/{k}/{item}")
+def parental_patch(k: str, item: str, body: ParentalPatch):
+    pid = net_profile()
+    payload = body.model_dump(exclude_none=True)
+    if payload:
+        _wrap(lambda: client().patch(f"/profiles/{pid}/parentalControl/{_kind(k)}/{item}", payload))
+    return {"ok": True}
+
+
+@api.delete("/parental/{k}/{item}")
+def parental_delete(k: str, item: str):
+    pid = net_profile()
+    _wrap(lambda: client().delete(f"/profiles/{pid}/parentalControl/{_kind(k)}/{item}"))
+    return {"ok": True}
+
+
+# ---- catálogo (nombres en español de lo que se puede añadir) -----------------------------------
+
+_CATALOG = {
+    "blocklists": [
+        {"id": "nextdns-recommended", "name": "NextDNS Ads & Trackers Blocklist", "desc": "Publicidad y rastreadores, equilibrada"},
+        {"id": "oisd", "name": "OISD", "desc": "Lista muy mantenida contra publicidad y malware"},
+        {"id": "hagezi-light", "name": "HaGeZi Light", "desc": "Suave: pocos falsos positivos"},
+        {"id": "hagezi-pro", "name": "HaGeZi Pro", "desc": "Más agresiva que la recomendada"},
+        {"id": "hagezi-pro-plus", "name": "HaGeZi Pro++", "desc": "Aún más agresiva"},
+        {"id": "hagezi-ultimate", "name": "HaGeZi Ultimate", "desc": "La más estricta; puede romper webs"},
+        {"id": "adguard-dns-filter", "name": "AdGuard DNS filter", "desc": "Publicidad, rastreo y dominios maliciosos"},
+        {"id": "1hosts-lite", "name": "1Hosts Lite", "desc": "Publicidad y rastreo, ligera"},
+        {"id": "1hosts-pro", "name": "1Hosts Pro", "desc": "Más completa que Lite"},
+        {"id": "easylist", "name": "EasyList", "desc": "Publicidad"},
+        {"id": "easyprivacy", "name": "EasyPrivacy", "desc": "Rastreadores"},
+    ],
+    "natives": [{"id": i, "name": n} for i, n in (("apple", "Apple"), ("windows", "Windows"), ("samsung", "Samsung"), ("xiaomi", "Xiaomi"),
+                                                 ("huawei", "Huawei"), ("roku", "Roku"), ("sonos", "Sonos"), ("alexa", "Alexa"))],
+    "services": ["tiktok", "youtube", "netflix", "instagram", "facebook", "snapchat", "twitch", "roblox", "fortnite", "whatsapp",
+                 "telegram", "discord", "twitter", "reddit", "spotify", "steam", "pinterest"],
+    "categories": [["social-networks", "Redes sociales"], ["gambling", "Juegos de azar"], ["porn", "Contenido adulto"], ["dating", "Citas"],
+                   ["piracy", "Piratería"], ["games", "Videojuegos"], ["video-streaming", "Vídeo en streaming"]],
+}
+
+
+@api.get("/catalog")
+def catalog():
+    net_profile()  # mismo requisito que el resto: NextDNS configurado
+    return _CATALOG
 
 
 # ---- listas y nombres ----------------------------------------------------------------------

@@ -29,6 +29,9 @@ class Fake:
             return [{"timestamp": "2026-12-21T10:00:01.000Z", "domain": "a.example", "status": "blocked", "clientIp": "192.168.1.50",
                      "reasons": [{"id": "blocklist:x", "name": "Lista X"}], "device": {"id": "D1", "name": "iPhone"}, "protocol": "DNS-over-HTTPS", "encrypted": True},
                     {"timestamp": "2026-12-21T10:00:03.500Z", "domain": "b.example", "status": "default", "clientIp": "192.168.1.51", "reasons": [], "protocol": "UDP", "encrypted": False}]
+        if path == "/profiles/abc123":
+            return {"privacy": {"blocklists": [{"id": "oisd"}, {"id": "hagezi-pro"}], "natives": [{"id": "apple"}], "disguisedTrackers": True},
+                    "parentalControl": {"services": [], "categories": []}}
         if path.endswith("/denylist"):
             return [{"id": "ads.example.com", "active": True}]
         if path.endswith("/analytics/devices"):
@@ -118,3 +121,31 @@ def test_live_logs_since_only_returns_newer(client, fake):
     mid = first[1]["ts"]
     assert [r["domain"] for r in client.get(f"/api/dns/logs?since={mid}").json()] == ["b.example"]
     assert [c for c in fake.calls if c[1].endswith("/logs")][-1][2]["from"] == mid + 1
+
+
+def test_settings_turns_id_objects_into_plain_ids(client, fake):
+    d = client.get("/api/dns/settings").json()
+    assert d["privacy"]["blocklists"] == ["oisd", "hagezi-pro"]
+    assert d["privacy"]["natives"] == ["apple"]
+    assert d["privacy"]["disguisedTrackers"] is True
+
+
+def test_blocklists_patch_adds_and_removes_one_by_one(client, fake):
+    r = client.patch("/api/dns/settings", json={"path": "privacy.blocklists", "value": ["oisd", "easylist"]})
+    assert r.status_code == 200
+    writes = [c for c in fake.calls if c[0] in ("POST", "DELETE")]
+    assert ("POST", "/profiles/abc123/privacy/blocklists", {"id": "easylist"}) in writes
+    assert ("DELETE", "/profiles/abc123/privacy/blocklists/hagezi-pro") in writes
+    assert len(writes) == 2
+    assert client.patch("/api/dns/settings", json={"path": "privacy.natives", "value": "apple"}).status_code == 400
+
+
+def test_catalog_and_parental_routes_exist(client, fake):
+    cat = client.get("/api/dns/catalog").json()
+    assert cat["blocklists"][0]["id"] and cat["categories"][0][1]
+    assert client.post("/api/dns/parental/services", json={"id": "TikTok"}).status_code == 200
+    assert ("POST", "/profiles/abc123/parentalControl/services", {"id": "tiktok", "active": True, "recreation": False}) in fake.calls
+    assert client.patch("/api/dns/parental/categories/gambling", json={"recreation": True}).status_code == 200
+    assert ("PATCH", "/profiles/abc123/parentalControl/categories/gambling", {"recreation": True}) in fake.calls
+    assert client.delete("/api/dns/parental/services/tiktok").status_code == 200
+    assert client.post("/api/dns/parental/otra", json={"id": "x"}).status_code == 404

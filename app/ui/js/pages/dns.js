@@ -13,6 +13,8 @@ const SECTIONS = [
 ];
 const setPath = (path, value, msg = "Guardado") => act(() => api("/api/dns/settings", { method: "PATCH", body: { path, value } }), msg).then((r) => (invalidate("/api/dns/settings"), invalidate("/api/dns/health"), r));
 const Sw = ({ s, path, ...p }) => html`<${Switch} ...${p} checked=${path.split(".").reduce((o, k) => o?.[k], s)} onChange=${(v) => setPath(path, v)} />`;
+const pretty = (id) => String(id).replace(/[-_]+/g, " ").replace(/^./, (c) => c.toUpperCase());
+const listName = (cat, id) => cat?.blocklists.find((b) => b.id === id)?.name || pretty(id);
 const label = (cat, id) => cat.categories.find((c) => c[0] === id)?.[1] || id;
 const NAMES = { tiktok: "TikTok", youtube: "YouTube", whatsapp: "WhatsApp", netflix: "Netflix", instagram: "Instagram", facebook: "Facebook", snapchat: "Snapchat", twitch: "Twitch", roblox: "Roblox", fortnite: "Fortnite", telegram: "Telegram", discord: "Discord" };
 const cap = (s) => NAMES[s] || s.charAt(0).toUpperCase() + s.slice(1);
@@ -48,7 +50,7 @@ function Filtrado() {
   const rmList = (s, id) => setPath("privacy.blocklists", s.privacy.blocklists.filter((x) => x !== id), "Lista quitada");
   return html`<${View} res=${st} rows=${6}>${(s) => html`<div class="cols two"><div class="stack">
     <${Panel} title="Listas de bloqueo" desc="Qué anuncios y rastreadores se bloquean" flush>
-      ${s.privacy.blocklists.map((id) => html`<div class="setting" key=${id}><div class="what"><b>${cat.data?.blocklists.find((b) => b.id === id)?.name || id}</b><span>${cat.data?.blocklists.find((b) => b.id === id)?.desc || ""}</span></div>
+      ${s.privacy.blocklists.map((id) => html`<div class="setting" key=${id}><div class="what"><b>${listName(cat.data, id)}</b><span>${cat.data?.blocklists.find((b) => b.id === id)?.desc || ""}</span></div>
         <div class="ctl"><${IconButton} icon="trash" label=${`Quitar ${id}`} onClick=${() => rmList(s, id)} /></div></div>`)}
       <div class="panel-body" style="border-top:1px solid var(--line)"><${Field} label="Añadir una lista"><select class="select" value="" onChange=${(e) => e.target.value && addList(s, e.target.value)}>
         <option value="">Elige una lista…</option>${(cat.data?.blocklists || []).filter((b) => !s.privacy.blocklists.includes(b.id)).map((b) => html`<option value=${b.id}>${b.name}</option>`)}</select><//></div><//>

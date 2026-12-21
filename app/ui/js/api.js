@@ -23,7 +23,7 @@ export async function api(path, { method = "GET", body, signal } = {}) {
     throw Object.assign(new Error("Sesión no iniciada"), { status: 401 });
   }
   // Mientras no exista el backend de NextDNS, esas rutas usan datos de ejemplo (claramente marcados)
-  if (res.status === 404 && path.startsWith("/api/dns")) {
+  if (res.status === 404 && path.startsWith("/api/dns") && (method === "GET" || ui.get().demoDns)) { // una escritura nunca se simula si NextDNS es real
     const demo = await import("./dns-demo.js");
     if (!ui.get().demoDns) ui.set({ demoDns: true });
     return demo.handle(path, method, body);
