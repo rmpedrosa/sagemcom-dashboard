@@ -1,4 +1,4 @@
-import { html, useState, useMemo, useEffect } from "../lib.js";
+import { html, useState, useMemo, useEffect, useRef } from "../lib.js";
 import { Icon } from "../icons.js";
 import { api, act, useApi, invalidate } from "../api.js";
 import { Dialog, PageHead, Panel, Button, IconButton, Segmented, Tabs, Field, Setting, Status, Pill, Check, Drawer, Skel, Empty, ErrorState, Banner, Switch } from "../ui.js";
@@ -17,6 +17,9 @@ const FILTERS = [
 const COLS = [
   ["name", "Nombre"], ["ip", "IP"], ["fixed", "IP fija"], ["interface", "Conexión"], ["type", "Tipo"], ["state", "Estado"],
 ];
+const NO_FILTERS = { conn: "", type: "", owner: "", group: "", fixed: "" };
+const devType = (h) => h.user_type || h.type || "";
+const uniq = (list) => [...new Set(list.filter(Boolean))].sort((a, b) => a.localeCompare(b, "es"));
 const keyOf = {
   name: (h) => norm(h.name), ip: (h) => ipNum(h.ip), fixed: (h) => (h.fixed_ip ? ipNum(h.fixed_ip) : Infinity), interface: (h) => norm(h.interface),
   type: (h) => norm(h.type), state: (h) => (h.block === "always" ? 0 : h.active ? 1 : 2),
@@ -179,6 +182,8 @@ export default function Dispositivos({ route }) {
   const [filter, setFilter] = useState("all");
   const [sort, setSort] = useState({ k: "ip", dir: 1 });
   const [sel, setSel] = useState(new Set());
+  const [fl, setFl] = useState(NO_FILTERS);
+  const anchor = useRef(null);
   const [editing, setEditing] = useState(null), [linking, setLinking] = useState(null);
   const [view, setView] = useState(() => { try { return localStorage.getItem("ui.devView") || "tabla"; } catch { return "tabla"; } });
   const pickView = (v) => { setView(v); try { localStorage.setItem("ui.devView", v); } catch {} };
@@ -197,21 +202,69 @@ export default function Dispositivos({ route }) {
   }, [raw]);
   const open = route.sub ? all.find((h) => (h.members || [h]).some((m) => m.mac === route.sub)) : null;
 
+  const choices = useMemo(() => ({
+    conn: uniq(all.flatMap((h) => (h.members || [h]).map((m) => m.interface))),
+    type: uniq(all.map(devType)),
+    owner: uniq(all.map((h) => h.owner)),
+    group: uniq(all.flatMap((h) => h.groups || [])),
+  }), [all]);
+  const nFilters = Object.values(fl).filter(Boolean).length + (filter !== "all" ? 1 : 0) + (q.trim() ? 1 : 0);
+  const clearFilters = () => { setQ(""); setFilter("all"); setFl(NO_FILTERS); };
+
   const rows = useMemo(() => {
     const n = norm(q);
     const list = all.filter((h) => {
       if (filter === "on" && !h.active) return false;
       if (filter === "new" && h.known) return false;
       if (filter === "blocked" && h.block === "none") return false;
-      return !n || [h.name, h.ip, h.mac, h.type, h.notes].some((v) => norm(v).includes(n));
+      const ms = h.members || [h];
+      if (fl.conn && !ms.some((m) => m.interface === fl.conn)) return false;
+      if (fl.type && devType(h) !== fl.type) return false;
+      if (fl.owner && (fl.owner === "__none" ? h.owner : h.owner !== fl.owner)) return false;
+      if (fl.group && !(h.groups || []).includes(fl.group)) return false;
+      if (fl.fixed === "yes" && !ms.some((m) => m.fixed_ip)) return false;
+      if (fl.fixed === "no" && ms.some((m) => m.fixed_ip)) return false;
+      return !n || n.split(/\s+/).every((w) => [h.name, h.ip, ...ms.map((m) => m.mac), ...ms.map((m) => m.fixed_ip), h.type, h.user_type, h.owner, h.interface, h.notes, ...(h.groups || [])].some((v) => norm(v).includes(w)));
     });
     const kf = keyOf[sort.k];
     return list.sort((a, b) => (kf(a) > kf(b) ? 1 : kf(a) < kf(b) ? -1 : 0) * sort.dir);
-  }, [all, q, filter, sort]);
+  }, [all, q, filter, fl, sort]);
 
   const counts = { on: all.filter((h) => h.active).length, new: all.filter((h) => !h.known).length, blocked: all.filter((h) => h.block !== "none").length };
-  const toggle = (mac, on) => setSel((s) => { const n = new Set(s); on ? n.add(mac) : n.delete(mac); return n; });
-  const chosen = all.filter((h) => sel.has(h.mac));
+  const chosen = rows.filter((h) => sel.has(h.mac));
+  const hidden = sel.size - chosen.length;
+  const onRowClick = (e, h, i) => {
+    const inCheck = !!e.target.closest(".check-col");
+    const link = e.target.closest("a");
+    if (inCheck && /^(LABEL|SPAN)$/.test(e.target.tagName)) return; // el label repite el clic sobre el input
+    const mod = e.ctrlKey || e.metaKey || e.shiftKey;
+    if (e.target.closest("button") || ((link || e.target.closest("input,select,textarea")) && !mod && !inCheck)) return;
+    if (link) e.preventDefault();
+    const add = e.ctrlKey || e.metaKey || (inCheck && !e.shiftKey);
+    if (e.shiftKey && anchor.current !== null) {
+      const a = rows.findIndex((r) => r.mac === anchor.current), b = i;
+      if (a >= 0) {
+        const [lo, hi] = a < b ? [a, b] : [b, a];
+        const range = rows.slice(lo, hi + 1).map((r) => r.mac);
+        setSel((s) => new Set(add || e.ctrlKey || e.metaKey ? [...s, ...range] : range));
+        window.getSelection?.()?.removeAllRanges();
+        return;
+      }
+    }
+    anchor.current = h.mac;
+    setSel((s) => {
+      if (add) { const n = new Set(s); n.has(h.mac) ? n.delete(h.mac) : n.add(h.mac); return n; }
+      return s.size === 1 && s.has(h.mac) ? new Set() : new Set([h.mac]);
+    });
+  };
+  useEffect(() => {
+    const key = (e) => {
+      if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName) && document.activeElement.type !== "checkbox") return;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a" && rows.length) { e.preventDefault(); setSel(new Set(rows.map((h) => h.mac))); }
+      else if (e.key === "Escape" && sel.size && !document.querySelector("dialog[open],[role=dialog]")) setSel(new Set());
+    };
+    addEventListener("keydown", key); return () => removeEventListener("keydown", key);
+  }, [rows, sel]);
   const allOn = rows.length > 0 && rows.every((h) => sel.has(h.mac));
   const menu = (e, h) => {
     const r = e.currentTarget.getBoundingClientRect();
@@ -230,6 +283,7 @@ export default function Dispositivos({ route }) {
     ], e.currentTarget);
   };
   const bulk = async (fn, msg) => { for (const h of chosen) await fn(h); setSel(new Set()); };
+  const bulkUnblock = () => bulk((h) => setBlocked(h, false));
   const bulkBlock = async () => {
     if (!(await ask({ title: `Bloquear ${chosen.length} aparatos`, body: "Se quedarán sin Internet hasta que los reactives.", confirm: "Bloquear", danger: true }))) return;
     await bulk((h) => setBlocked(h, true));
@@ -249,25 +303,33 @@ export default function Dispositivos({ route }) {
       <${Button} icon="refresh" onClick=${() => res.reload()}>Actualizar<//><//>
     ${view === "mapa" ? (res.data ? html`<${Mapa} hosts=${all} />` : html`<${Skel} rows=${5} h=${28} />`) : html`<${Panel} flush>
       <div class="row wrap" style="padding:12px 16px;border-bottom:1px solid var(--line)">
-        <div class="search"><${Icon} name="search" /><input class="input" type="search" placeholder="Buscar por nombre, IP o MAC" aria-label="Buscar dispositivos" value=${q} onInput=${(e) => setQ(e.target.value)} /></div>
+        <div class="search"><${Icon} name="search" /><input class="input" type="search" placeholder="Buscar por nombre, IP, MAC, dueño…" aria-label="Buscar dispositivos" value=${q} onInput=${(e) => setQ(e.target.value)} /></div>
         <${Segmented} label="Filtrar" value=${filter} onChange=${setFilter} options=${FILTERS.map((f) => ({ value: f.value, label: f.value === "all" ? f.label : `${f.label} ${counts[f.value]}` }))} />
       </div>
-      ${chosen.length > 0 && html`<div class="bulkbar"><b>${chosen.length} seleccionados</b>
+      <div class="row wrap filters" style="padding:8px 16px;border-bottom:1px solid var(--line)">
+        ${[["conn", "Conexión", choices.conn], ["type", "Tipo", choices.type], ["group", "Grupo", choices.group]].map(([k, label, opts]) => opts.length > 1 || fl[k] ? html`
+          <select class="select" aria-label=${label} value=${fl[k]} onChange=${(e) => setFl({ ...fl, [k]: e.target.value })}><option value="">${label}: todas</option>${opts.map((o) => html`<option value=${o}>${o}</option>`)}</select>` : null)}
+        ${choices.owner.length > 0 || fl.owner ? html`<select class="select" aria-label="Propietario" value=${fl.owner} onChange=${(e) => setFl({ ...fl, owner: e.target.value })}><option value="">Propietario: todos</option>${choices.owner.map((o) => html`<option value=${o}>${o}</option>`)}<option value="__none">Sin propietario</option></select>` : null}
+        <select class="select" aria-label="IP fija" value=${fl.fixed} onChange=${(e) => setFl({ ...fl, fixed: e.target.value })}><option value="">IP: todas</option><option value="yes">Con IP fija</option><option value="no">IP variable</option></select>
+        ${nFilters > 0 && html`<${Button} size="sm" icon="x" onClick=${clearFilters}>Quitar filtros (${nFilters})<//>`}
+      </div>
+      ${chosen.length > 0 && html`<div class="bulkbar"><b>${chosen.length} ${chosen.length === 1 ? "seleccionado" : "seleccionados"}</b>${hidden > 0 && html`<span class="muted">(${hidden} más fuera del filtro, no se tocan)</span>`}
         <${Button} size="sm" onClick=${() => bulk((h) => setKnown(h, true))}>Marcar como conocidos<//>
+        <${Button} size="sm" onClick=${bulkUnblock}>Reactivar Internet<//>
         <${Button} size="sm" kind="danger" onClick=${bulkBlock}>Bloquear<//>
         <${Button} size="sm" onClick=${() => setSel(new Set())}>Quitar selección<//></div>`}
       ${res.error && !res.data ? html`<${ErrorState} error=${res.error} onRetry=${res.reload} />` : !res.data ? html`<div class="panel-body"><${Skel} rows=${6} h=${20} /></div>` :
         !rows.length ? html`<${Empty} icon="search" title="Ningún aparato coincide">Prueba con otra búsqueda o quita el filtro.<//>` : html`
       <div class="table-wrap"><table class="tbl tall">
-        <thead><tr><th class="check-col"><${Check} checked=${allOn} label=${html`<span class="sr-only">Seleccionar todos</span>`} onChange=${(v) => setSel(v ? new Set(rows.map((h) => h.mac)) : new Set())} /></th>
+        <thead><tr><th class="check-col"><${Check} checked=${allOn} label=${html`<span class="sr-only">Seleccionar todos</span>`} onChange=${(v) => { anchor.current = null; setSel(v ? new Set(rows.map((h) => h.mac)) : new Set()); }} /></th>
           ${COLS.map(([k, l]) => html`<th aria-sort=${sort.k === k ? (sort.dir > 0 ? "ascending" : "descending") : "none"}><button type="button" onClick=${() => sortBy(k)}>${l}${sort.k === k && html`<${Icon} name=${sort.dir > 0 ? "arrow-up" : "arrow-down"} size=${12} />`}</button></th>`)}
           <th><span class="sr-only">Acciones</span></th></tr></thead>
-        <tbody>${rows.map((h) => html`<tr key=${h.mac} aria-selected=${sel.has(h.mac)} onDblClick=${() => go(`dispositivos/${h.mac}`)}>
-          <td class="check-col"><${Check} checked=${sel.has(h.mac)} label=${html`<span class="sr-only">Seleccionar ${h.name}</span>`} onChange=${(v) => toggle(h.mac, v)} /></td>
+        <tbody>${rows.map((h, i) => html`<tr key=${h.mac} class="selectable" aria-selected=${sel.has(h.mac)} onClick=${(e) => onRowClick(e, h, i)} onDblClick=${() => go(`dispositivos/${h.mac}`)}>
+          <td class="check-col"><${Check} checked=${sel.has(h.mac)} label=${html`<span class="sr-only">Seleccionar ${h.name}</span>`} onChange=${() => {}} /></td>
           <td><a class="name" href=${href("dispositivos", h.mac)}><span>${h.name}${h.members && html` <${Pill}>${h.members.length} MAC<//>`}${!h.known && html` <${Pill} tone="warn">Sin revisar<//>`}</span><small class="mono">${h.members ? h.members.map((m) => m.mac).join(" · ") : h.mac}</small></a></td>
           <td class="mono">${h.ip}</td><td class="mono">${(h.members || [h]).some((m) => m.fixed_ip) ? (h.members || [h]).map((m) => m.fixed_ip || "—").join(" / ") : html`<span class="muted">—</span>`}</td><td>${h.interface}</td><td>${h.type || "—"}</td><td><${StateCell} h=${h} /></td>
           <td style="width:40px"><${IconButton} icon="more" label=${`Acciones de ${h.name}`} onClick=${(e) => menu(e, h)} /></td></tr>`)}</tbody></table></div>
-      <div class="tbl-foot">${rows.length} de ${all.length} aparatos</div>`}
+      <div class="tbl-foot">${rows.length} de ${all.length} aparatos<span class="muted">Clic selecciona · Ctrl+clic suma · Mayús+clic marca un rango · Ctrl+A todos · doble clic abre</span></div>`}
     <//>`}
     ${editing && html`<${QuickEdit} h=${editing} onClose=${() => setEditing(null)} />`}
     ${linking && html`<${LinkDialog} h=${linking} all=${all} onClose=${() => setLinking(null)} />`}
