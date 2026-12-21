@@ -22,8 +22,12 @@ const COLS = [
 const NO_FILTERS = { type: "", owner: "", group: "", fixed: "", link: "", conn: "", net: "", review: "" };
 const devType = (h) => h.user_type || h.type || "";
 const uniq = (list) => [...new Set(list.filter(Boolean))].sort((a, b) => a.localeCompare(b, "es"));
+const BLANK = {
+  fixed: (h) => !(h.members || [h]).some((m) => m.fixed_ip),
+  type: (h) => !devType(h),
+};
 const keyOf = {
-  name: (h) => norm(h.name), ip: (h) => ipNum(h.ip), fixed: (h) => (h.fixed_ip ? ipNum(h.fixed_ip) : Infinity), interface: (h) => norm(h.interface),
+  name: (h) => norm(h.name), ip: (h) => ipNum(h.ip), fixed: (h) => Math.min(...(h.members || [h]).map((m) => (m.fixed_ip ? ipNum(m.fixed_ip) : Infinity))), interface: (h) => norm(h.interface),
   type: (h) => norm(h.type), state: (h) => (h.active ? 0 : 1) * 3 + (h.block === "always" ? 0 : h.block === "schedule" ? 1 : 2),
 };
 
@@ -225,8 +229,14 @@ export default function Dispositivos({ route }) {
       if (fl.fixed === "no" && ms.some((m) => m.fixed_ip)) return false;
       return !n || n.split(/\s+/).every((w) => [h.name, h.ip, ...ms.map((m) => m.mac), ...ms.map((m) => m.fixed_ip), h.type, h.user_type, h.owner, h.interface, h.notes, ...(h.groups || [])].some((v) => norm(v).includes(w)));
     });
-    const kf = keyOf[sort.k];
-    return list.sort((a, b) => (kf(a) > kf(b) ? 1 : kf(a) < kf(b) ? -1 : 0) * sort.dir);
+    const kf = keyOf[sort.k], blank = BLANK[sort.k];
+    // Los que no tienen valor (sin IP fija, sin tipo…) van siempre al final, suba o baje el orden
+    return list.sort((a, b) => {
+      const ea = blank?.(a) ? 1 : 0, eb = blank?.(b) ? 1 : 0;
+      if (ea !== eb) return ea - eb;
+      const c = kf(a) > kf(b) ? 1 : kf(a) < kf(b) ? -1 : 0;
+      return (ea ? 0 : c * sort.dir) || ipNum(a.ip) - ipNum(b.ip);
+    });
   }, [all, q, fl, sort]);
 
   const on = all.filter((h) => h.active).length;
