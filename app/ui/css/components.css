@@ -291,3 +291,6 @@ details > summary { list-style: none; }
 details > summary::-webkit-details-marker { display: none; }
 details > summary::before { content: ""; flex: none; width: 6px; height: 6px; margin: 0 4px 0 2px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg); transition: transform var(--t-hover); }
 details[open] > summary::before { transform: rotate(45deg); }
+
+details.fold { border-top: 1px solid var(--line); }
+details.fold > summary { padding: 0 16px; }

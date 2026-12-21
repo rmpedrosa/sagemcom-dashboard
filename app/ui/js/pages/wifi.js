@@ -1,10 +1,10 @@
-import { html, useState } from "../lib.js";
+import { html, useState, useEffect, Fragment } from "../lib.js";
 import { Icon } from "../icons.js";
 import { api, act, useApi, invalidate } from "../api.js";
 import { PageHead, Panel, Button, Field, Setting, Status, View, Pill, Empty, Tabs, Switch, Segmented, Dialog, IconButton, Banner } from "../ui.js";
 import { useDraft } from "../forms.js";
 import { ask } from "../store.js";
-import { num, ago } from "../format.js";
+import { num, ago, DAYS, DAY_LABEL } from "../format.js";
 import { href } from "../nav.js";
 
 const refresh = () => { invalidate("/api/wifi"); invalidate("/api/extras/guest"); };
@@ -71,24 +71,116 @@ function Guest({ nets }) {
       <div><${Button} kind="primary" disabled=${!bands["2g"] && !bands["5g"]} onClick=${start}>Activar invitados<//></div></div>`}<//><//>`;
 }
 
+const bwLabel = (b) => (b === "AUTO" ? "Automático" : `${String(b).replace(/MHZ$/i, "")} MHz`);
+const bwValue = (b) => (String(b).toUpperCase() === "AUTO" ? "AUTO" : `${b}MHZ`);
+const powerLabel = (p) => (p < 0 ? "Automática" : `${p} %`);
+
+function Scan({ radio, onUse }) {
+  const [state, setState] = useState({ busy: false });
+  const run = async () => {
+    setState({ busy: true });
+    try { setState({ busy: false, res: await api(`/api/wifi/advanced/scan/${radio.alias}`, { method: "POST" }) }); }
+    catch (e) { setState({ busy: false, error: e.message }); }
+  };
+  const { busy, res, error } = state, best = res?.advice?.best, max = Math.max(1, ...(res?.advice?.scores || []).map((x) => x.score));
+  return html`<div class="stack">
+    <div class="row wrap"><${Button} icon="refresh" disabled=${busy} onClick=${run}>${busy ? "Escaneando…" : `Buscar redes vecinas en ${radio.band}`}<//>
+      ${busy && html`<span class="muted">Puede tardar unos 20–40 segundos; el router no responde a otras cosas mientras tanto.</span>`}</div>
+    ${error && html`<${Banner} tone="bad">${error}<//>`}
+    ${res && html`<div class="stack">
+      ${best != null && html`<div class="row wrap"><${Status} tone="ok">Canal con menos interferencia: ${best}<//>
+        ${radio.auto_channel || radio.channel !== best ? html`<${Button} onClick=${() => onUse(radio, best)}>Usar el canal ${best}<//>` : html`<span class="muted">Ya lo estás usando</span>`}</div>`}
+      <div class="stack-s" role="list" aria-label="Congestión por canal">${res.advice.scores.map((x) => html`<div class="row" role="listitem" key=${x.channel} style="gap:8px">
+        <span class="mono" style="width:3ch;text-align:right">${x.channel}</span>
+        <div style=${`height:8px;border-radius:2px;background:${x.channel === best ? "var(--ok)" : "var(--accent)"};width:${Math.max(2, (x.score / max) * 60)}%`}></div>
+        <span class="muted">${num(x.score)}</span></div>`)}</div>
+      ${res.networks.length ? html`<div class="table-wrap"><table class="tbl"><thead><tr><th>Red</th><th class="num">Canal</th><th class="num">Señal</th><th>Seguridad</th></tr></thead><tbody>
+        ${res.networks.map((n, i) => html`<tr key=${n.bssid || i}><td>${n.ssid}</td><td class="num">${n.channel || "—"}</td><td class="num">${n.signal_dbm != null ? `${num(n.signal_dbm)} dBm` : "—"}</td><td class="muted">${n.security || "—"}</td></tr>`)}</tbody></table></div>`
+        : html`<span class="muted">No se ve ninguna otra red en esta banda.</span>`}</div>`}</div>`;
+}
+
 function Radios({ radios, adv }) {
-  const setCh = async (r, v) => { if (await act(() => api(`/api/radios/${r.alias}/channel`, { method: "POST", body: { channel: v === "auto" ? null : Number(v) } }), "Canal cambiado")) refresh(); };
+  const setCh = async (r, v) => {
+    if (v !== "auto" && !(await ask({ title: `Cambiar al canal ${v}`, body: `Los aparatos de ${r.band} se desconectarán unos segundos y volverán solos.`, confirm: "Cambiar canal" }))) return;
+    if (await act(() => api(`/api/radios/${r.alias}/channel`, { method: "POST", body: { channel: v === "auto" ? null : Number(v) } }), "Canal cambiado")) refresh();
+  };
   const bs = (v) => act(() => api("/api/wifi/advanced/bandsteering", { method: "PUT", body: { enabled: v } }), v ? "Band steering activado" : "Band steering desactivado").then((r) => (invalidate("/api/wifi/advanced"), r));
-  return html`<${Panel} title="Radios y canales" desc="Un canal con menos vecinos da mejor señal" flush>
-    ${radios.map((r) => html`<${Setting} title=${`${r.band} · canal ${r.auto_channel ? "automático" : r.channel}`} desc=${`Ancho ${r.bandwidth} · estándares ${r.standards}`} scope="router">
-      <select class="select" aria-label=${`Canal ${r.band}`} value=${r.auto_channel ? "auto" : r.channel} onChange=${(e) => setCh(r, e.target.value)}>
-        <option value="auto">Automático</option>${r.possible_channels.map((c) => html`<option value=${c}>${c}</option>`)}</select><//>`)}
-    ${adv && html`<${Setting} title="Band steering" desc="Empuja los aparatos compatibles hacia 5 GHz" scope="router"><${Switch} checked=${adv.band_steering} onChange=${bs} /><//>`}<//>`;
+  const putRadio = (a, body, msg) => act(() => api(`/api/wifi/advanced/radio/${a.alias}`, { method: "PUT", body }), msg).then((r) => (invalidate("/api/wifi/advanced"), r));
+  const extra = (r) => adv?.radios?.find((x) => x.alias === r.alias);
+  return html`<div class="stack"><${Panel} title="Radios y canales" desc="Un canal con menos vecinos da mejor señal" flush>
+    ${radios.map((r) => { const x = extra(r); return html`<${Fragment} key=${r.alias}>
+      <${Setting} title=${`${r.band} · canal ${r.auto_channel ? "automático" : r.channel}`} desc=${`Ancho ${r.bandwidth} · estándares ${r.standards}`} scope="router">
+        <select class="select" aria-label=${`Canal ${r.band}`} value=${r.auto_channel ? "auto" : r.channel} onChange=${(e) => setCh(r, e.target.value)}>
+          <option value="auto">Automático</option>${r.possible_channels.map((c) => html`<option value=${c}>${c}</option>`)}</select><//>
+      ${x && x.bandwidths.length > 0 && html`<${Setting} title=${`Ancho de canal ${r.band}`} desc="Más ancho = más velocidad, pero más interferencias" scope="router">
+        <select class="select" aria-label=${`Ancho de canal ${r.band}`} value=${x.bandwidth} onChange=${(e) => putRadio(x, { bandwidth: e.target.value }, "Ancho cambiado")}>
+          ${x.bandwidths.map((b) => html`<option value=${bwValue(b)}>${bwLabel(b)}</option>`)}</select><//>`}
+      ${x && x.tx_power_options.length > 0 && html`<${Setting} title=${`Potencia ${r.band}`} desc="Bájala si te llega Wi-Fi de más lejos de lo necesario" scope="router">
+        <select class="select" aria-label=${`Potencia ${r.band}`} value=${x.tx_power} onChange=${(e) => putRadio(x, { tx_power: Number(e.target.value) }, "Potencia cambiada")}>
+          ${x.tx_power_options.map((p) => html`<option value=${p}>${powerLabel(p)}</option>`)}</select><//>`}<//>`; })}
+    ${adv && html`<${Setting} title="Band steering" desc="Empuja los aparatos compatibles hacia 5 GHz" scope="router"><${Switch} checked=${adv.band_steering} onChange=${bs} /><//>`}<//>
+    <${Panel} title="Redes vecinas" desc="Escanea una banda para ver qué canales están más saturados y elegir el mejor.">
+      <div class="stack">${radios.map((r) => html`<${Scan} key=${r.alias} radio=${r} onUse=${setCh} />`)}</div><//></div>`;
+}
+
+const emptyGrid = () => Object.fromEntries(DAYS.map((d) => [d, Array(24).fill(false)]));
+const MAC_MODES = { DISABLED: "Desactivado: entra cualquiera con la clave", WHITELIST: "Solo permitir los de la lista", BLACKLIST: "Bloquear los de la lista" };
+const MAC_RE = /^([0-9a-f]{2}[:-]){5}[0-9a-f]{2}$/i;
+
+function MacFilter({ a }) {
+  const cur = { mode: a.mac_filter.mode, macs: a.mac_filter.list.map((m) => m.mac).join("\n") };
+  const d = useDraft(cur);
+  const macs = d.v.macs.split(/[\s,;]+/).filter(Boolean), badMac = macs.find((m) => !MAC_RE.test(m));
+  const empty = d.v.mode === "WHITELIST" && !macs.length;
+  const save = async () => {
+    if (d.v.mode === "WHITELIST" && !(await ask({ title: "Solo permitir la lista", body: `Solo podrán conectarse a ${a.ssid} los ${macs.length} aparatos de la lista. Si no incluyes tu propio móvil u ordenador, te quedarás sin Wi-Fi. Además se apagará el WPS de esta red.`, confirm: "Aplicar filtro", danger: true }))) return;
+    const r = await act(() => api(`/api/wifi/advanced/ap/${a.alias}/macfilter`, { method: "PUT", body: { mode: d.v.mode, macs } }), "Filtro aplicado");
+    if (r) invalidate("/api/wifi/advanced");
+  };
+  const names = a.mac_filter.list.filter((m) => m.name);
+  return html`<div class="stack"><div class="row wrap" style="align-items:flex-end">
+      <${Field} label="Modo"><select class="select" value=${d.v.mode} onChange=${(e) => d.set("mode", e.target.value)}>${Object.entries(MAC_MODES).map(([k, l]) => html`<option value=${k}>${l}</option>`)}</select><//></div>
+    ${d.v.mode !== "DISABLED" && html`<${Field} label="Direcciones MAC" hint="Una por línea (aa:bb:cc:dd:ee:ff). La MAC de cada aparato sale en Dispositivos." error=${badMac ? `MAC no válida: ${badMac}` : empty ? "En «Solo permitir» la lista no puede estar vacía" : null}>
+      <textarea class="input mono" rows="5" spellcheck="false" ...${d.bind("macs")}></textarea><//>`}
+    ${d.v.mode !== "DISABLED" && names.length > 0 && html`<p class="muted" style="margin:0">En la lista: ${names.map((m) => m.name).join(", ")}</p>`}
+    <div><${Button} kind="primary" disabled=${!d.dirty || !!badMac || empty} onClick=${save}>Guardar filtro<//></div></div>`;
+}
+
+function WifiSchedule({ a }) {
+  const src = { enabled: !!a.schedule?.enabled, grid: a.schedule?.grid || emptyGrid() };
+  const d = useDraft(src);
+  const [paint, setPaint] = useState(null);
+  useEffect(() => { const up = () => setPaint(null); addEventListener("pointerup", up); return () => removeEventListener("pointerup", up); }, []);
+  const set = (day, i, v) => d.set("grid", { ...d.v.grid, [day]: d.v.grid[day].map((x, j) => (j === i ? v : x)) });
+  const hours = DAYS.reduce((n, day) => n + d.v.grid[day].filter(Boolean).length, 0);
+  const save = async () => { const r = await act(() => api(`/api/wifi/advanced/schedule/${a.alias}`, { method: "PUT", body: d.v }), "Horario guardado"); if (r) invalidate("/api/wifi/advanced"); };
+  return html`<div class="stack">
+    <${Switch} checked=${d.v.enabled} onChange=${(v) => (d.set("enabled", v), true)} label=${d.v.enabled ? "Horario activado" : "Horario desactivado"} />
+    <p class="muted" style="margin:0">Pinta las horas en las que esta red <b>se apaga</b>. Lo aplica el panel al empezar cada hora, así que solo funciona con el panel encendido.</p>
+    <div class="sched" role="grid" aria-label=${`Horas con ${a.ssid} apagada`}>
+      <span></span>${Array.from({ length: 24 }, (_, i) => html`<span class="hd">${i % 6 === 0 ? i : ""}</span>`)}
+      ${DAYS.map((day) => html`<${Fragment} key=${day}><span class="dn">${DAY_LABEL[day]}</span>${d.v.grid[day].map((on, i) => html`
+        <button type="button" class=${`cell ${on ? "on" : ""}`} aria-pressed=${on} aria-label=${`${DAY_LABEL[day]} ${i}:00 ${on ? "Wi-Fi apagada" : "Wi-Fi encendida"}`}
+          onPointerDown=${(e) => { e.preventDefault(); const v = !on; setPaint(v); set(day, i, v); }}
+          onPointerEnter=${() => paint !== null && set(day, i, paint)}
+          onKeyDown=${(e) => (e.key === " " || e.key === "Enter") && (e.preventDefault(), set(day, i, !on))}></button>`)}<//>`)}
+    </div>
+    <div class="row"><${Button} kind="primary" disabled=${!d.dirty} onClick=${save}>Guardar horario<//>
+      ${hours > 0 && html`<${Button} onClick=${() => d.set("grid", emptyGrid())}>Quitar todo<//>`}
+      <span class="muted">${hours} h por semana apagada${d.dirty ? " · cambios sin guardar" : ""}</span></div>
+    ${hours > 0 && !d.v.enabled && html`<p class="muted" style="margin:0">El horario está desactivado: actívalo con el interruptor de arriba para que se aplique.</p>`}</div>`;
 }
 
 function Advanced({ adv }) {
   const modes = adv.security_modes;
   const put = (a, body, msg) => act(() => api(`/api/wifi/advanced/ap/${a.alias}`, { method: "PUT", body }), msg).then((r) => (invalidate("/api/wifi/advanced"), r));
-  return html`<div class="stack">${adv.networks.map((a) => html`<${Panel} title=${`${a.ssid} · ${a.radio.includes("5") ? "5 GHz" : "2,4 GHz"}`} flush>
+  return html`<div class="stack">${adv.networks.map((a) => html`<${Panel} key=${a.alias} title=${`${a.ssid} · ${a.radio.includes("5") ? "5 GHz" : "2,4 GHz"}`} flush>
     <${Setting} title="Seguridad" desc="WPA2 es la opción recomendada"><select class="select" aria-label="Seguridad" value=${a.security} onChange=${(e) => put(a, { security: e.target.value }, "Seguridad cambiada")}>
       ${Object.entries(modes).map(([k, l]) => html`<option value=${k}>${l}</option>`)}</select><//>
     <${Setting} title="Aislar aparatos" desc="Los aparatos de esta red no se ven entre sí"><${Switch} checked=${a.isolation} onChange=${(v) => put(a, { isolation: v }, "Guardado")} /><//>
-    <${Setting} title="WPS" desc="Botón de emparejado rápido; mejor apagado"><${Switch} checked=${a.wps.enabled} onChange=${(v) => put(a, { wps_enabled: v }, "Guardado")} /><//><//>`)}</div>`;
+    <${Setting} title="WPS" desc="Botón de emparejado rápido; mejor apagado"><${Switch} checked=${a.wps.enabled} onChange=${(v) => put(a, { wps_enabled: v }, "Guardado")} /><//>
+    <details class="fold"><summary>Filtro MAC · ${a.mac_filter.mode === "DISABLED" ? "desactivado" : `${a.mac_filter.list.length} direcciones`}</summary><div style="padding:12px 16px"><${MacFilter} a=${a} /></div></details>
+    <details class="fold"><summary>Horario de encendido · ${a.schedule?.enabled ? "activado" : "desactivado"}</summary><div style="padding:12px 16px"><${WifiSchedule} a=${a} /></div></details><//>`)}</div>`;
 }
 
 export default function Wifi({ route }) {

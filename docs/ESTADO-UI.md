@@ -32,12 +32,12 @@ Con datos de ejemplo **nunca** se escribe en el router (p. ej. «Usar NextDNS en
 ## Pendiente
 
 1. **Backend NextDNS: escrito, sin probar con tu cuenta.** `nextdns/client.py` y `app/dns.py` (con pruebas con un cliente simulado). Para activarlo, pon `NEXTDNS_API_KEY` (y `NEXTDNS_PROFILE` con el id del perfil de la red) en `.env`; sin clave todo sigue con datos de ejemplo. Falta contrastarlo con la salida real de `scripts/nextdns_probe.py`: control parental, acceso compartido y escritura de IP vinculada. Plan original (aditivo): `nextdns/client.py` (proxy con `X-Api-Key` desde `.env`, límites de 300/60 por minuto, `200` con `errors[]`), `nextdns/mock.py`, `app/dns.py` con las rutas que usa `dns-demo.js`, y `app/dns_health.py`. Antes, que el usuario ejecute `scripts/nextdns_probe.py` con su clave.
-2. Consultas en directo reales (SSE de NextDNS) en Actividad > Directo.
+2. ~~Consultas en directo reales en Actividad > Directo~~ — hecho (21/12): `GET /api/dns/logs` con sondeo cada 3 s (no SSE: más simple y suficiente). Sin probar con tu cuenta real; la forma de los datos coincide con la salida de la sonda.
 3. Grupos de dispositivos (`/api/extras/groups`) en la tabla y en el inspector.
-4. Wi‑Fi: escaneo de canales, filtro MAC y horario por red (hay API, falta pantalla).
+4. ~~Wi‑Fi: escaneo de canales, filtro MAC y horario por red~~ — hecho (21/12) en la pantalla nueva: Canales (ancho, potencia, redes vecinas con canal recomendado) y Seguridad avanzada (filtro MAC y horario por red). Probado solo con el router simulado.
 5. Escenas («Modo noche», «Invitados») que combinan router y NextDNS.
 6. Pruebas automáticas del front (hoy se ha verificado a mano con Playwright) y revisión de accesibilidad con lector de pantalla.
-7. Retirar `app/static/` y `ui_custom.py` cuando la nueva UI se dé por buena.
+7. **No retirar `app/static/` todavía**: `/legacy/` conserva el pulido de la rama `ui-polish` (decisión 21/12: la UI nueva en `/` es la que se usa; `/legacy/` se queda de referencia hasta decidir si se porta ese estilo).
 
 ## Copias del router: exportar sí, importar pendiente (20/12/2026)
 - **Exportar**: ya está (Mantenimiento → «Contraseña y copias» → Descargar copia; `GET /api/maintenance/backup`, `getDownloadURI` sobre `VendorConfigFile[DEVICE_CONFIG]`).
