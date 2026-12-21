@@ -89,3 +89,10 @@ def test_lists_and_devices(client, fake):
 def test_health(client, fake):
     h = client.get("/api/dns/health").json()
     assert {c["id"] for c in h["checks"]} == {"dhcp", "linked", "logs"}
+
+
+def test_setup_uses_linked_ip_servers_when_ipv4_is_empty(client, fake, monkeypatch):
+    # Forma real vista con la sonda: con IP vinculada, `ipv4` llega vacío y los servidores van en linkedIp.servers
+    real = {"ipv4": [], "ipv6": [], "linkedIp": {"servers": ["45.90.28.1", "45.90.30.1"], "ip": "1.2.3.4", "ddns": None}}
+    monkeypatch.setattr(fake, "get", lambda path, **p: real if path.endswith("/setup") else [{"id": "abc123", "name": "Casa"}] if path == "/profiles" else {})
+    assert client.get("/api/dns/setup").json()["servers"] == ["45.90.28.1", "45.90.30.1"]

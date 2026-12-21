@@ -106,12 +106,17 @@ def devices(hours: int = 24):
     return out
 
 
+def _servers(setup: dict) -> list[str]:
+    """Servidores DNS del perfil. Con IP vinculada, `ipv4` viene vacío y están en `linkedIp.servers`."""
+    return setup.get("ipv4") or (setup.get("linkedIp") or {}).get("servers") or []
+
+
 @api.get("/setup")
 def setup():
     pid = net_profile()
     d = _wrap(lambda: client().get(f"/profiles/{pid}/setup")) or {}
     linked = d.get("linkedIp") or {}
-    return {"servers": d.get("ipv4", []), "ipv6": d.get("ipv6", []), "doh": f"https://dns.nextdns.io/{pid}",
+    return {"servers": _servers(d), "ipv6": d.get("ipv6", []), "doh": f"https://dns.nextdns.io/{pid}",
             "linkedIp": {"ip": linked.get("ip"), "ddns": linked.get("ddns")}}  # updateToken nunca sale
 
 
@@ -246,7 +251,7 @@ def health():
     from . import network, router
     pid = net_profile()
     nd = _wrap(lambda: client().get(f"/profiles/{pid}/setup")) or {}
-    servers = nd.get("ipv4", [])
+    servers = _servers(nd)
     dhcp = network.overview()["dhcp"]["dns_servers"]
     wan = (router.wan() or {}).get("ipv4")
     cfg = _wrap(lambda: client().get(f"/profiles/{pid}/settings")) or {}
