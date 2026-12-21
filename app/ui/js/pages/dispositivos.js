@@ -10,25 +10,27 @@ import { isIp } from "../forms.js";
 import Mapa from "./mapa.js";
 import { useMe } from "../auth.js";
 
-const FILTERS = [
-  { value: "all", label: "Todos" }, { value: "on", label: "Conectados" },
-  { value: "new", label: "Sin revisar" }, { value: "blocked", label: "Bloqueados" },
+/* Tres ejes que no se pisan: está conectado o no, tiene Internet o no, y si ya lo has revisado */
+const AXES = [
+  { k: "conn", label: "Estado", all: "Todos", opts: [["on", "Conectados", (h) => h.active], ["off", "Desconectados", (h) => !h.active]] },
+  { k: "net", label: "Internet", all: "Todos", opts: [["ok", "Con Internet", (h) => h.block === "none"], ["blocked", "Bloqueados", (h) => h.block === "always"], ["schedule", "Con horario", (h) => h.block === "schedule"]] },
+  { k: "review", label: "Revisión", all: "Todos", opts: [["new", "Sin revisar", (h) => !h.known], ["known", "Conocidos", (h) => h.known]] },
 ];
 const COLS = [
   ["name", "Nombre"], ["ip", "IP"], ["fixed", "IP fija"], ["interface", "Conexión"], ["type", "Tipo"], ["state", "Estado"],
 ];
-const NO_FILTERS = { conn: "", type: "", owner: "", group: "", fixed: "" };
+const NO_FILTERS = { type: "", owner: "", group: "", fixed: "", link: "", conn: "", net: "", review: "" };
 const devType = (h) => h.user_type || h.type || "";
 const uniq = (list) => [...new Set(list.filter(Boolean))].sort((a, b) => a.localeCompare(b, "es"));
 const keyOf = {
   name: (h) => norm(h.name), ip: (h) => ipNum(h.ip), fixed: (h) => (h.fixed_ip ? ipNum(h.fixed_ip) : Infinity), interface: (h) => norm(h.interface),
-  type: (h) => norm(h.type), state: (h) => (h.block === "always" ? 0 : h.active ? 1 : 2),
+  type: (h) => norm(h.type), state: (h) => (h.active ? 0 : 1) * 3 + (h.block === "always" ? 0 : h.block === "schedule" ? 1 : 2),
 };
 
 function StateCell({ h }) {
-  if (h.block === "always") return html`<${Status} tone="bad" icon="ban">${blockLabel(h)}<//>`;
-  if (h.block === "schedule") return html`<${Status} tone="warn" icon="clock">Con horario<//>`;
-  return h.active ? html`<${Status} tone="ok">Conectado<//>` : html`<${Status} tone="off">Desconectado<//>`;
+  return html`<span class="row" style="gap:6px;flex-wrap:wrap">
+    ${h.active ? html`<${Status} tone="ok">Conectado<//>` : html`<${Status} tone="off">Desconectado<//>`}
+    ${h.block === "always" ? html`<${Status} tone="bad" icon="ban">${blockLabel(h)}<//>` : h.block === "schedule" ? html`<${Status} tone="warn" icon="clock">Con horario<//>` : null}</span>`;
 }
 
 async function setBlocked(h, blocked, minutes) {
@@ -179,7 +181,6 @@ function Inspector({ h, onClose }) {
 export default function Dispositivos({ route }) {
   const res = useApi("/api/hosts", { every: 30000 });
   const [q, setQ] = useState("");
-  const [filter, setFilter] = useState("all");
   const [sort, setSort] = useState({ k: "ip", dir: 1 });
   const [sel, setSel] = useState(new Set());
   const [fl, setFl] = useState(NO_FILTERS);
@@ -203,22 +204,20 @@ export default function Dispositivos({ route }) {
   const open = route.sub ? all.find((h) => (h.members || [h]).some((m) => m.mac === route.sub)) : null;
 
   const choices = useMemo(() => ({
-    conn: uniq(all.flatMap((h) => (h.members || [h]).map((m) => m.interface))),
+    link: uniq(all.flatMap((h) => (h.members || [h]).map((m) => m.interface))),
     type: uniq(all.map(devType)),
     owner: uniq(all.map((h) => h.owner)),
     group: uniq(all.flatMap((h) => h.groups || [])),
   }), [all]);
-  const nFilters = Object.values(fl).filter(Boolean).length + (filter !== "all" ? 1 : 0) + (q.trim() ? 1 : 0);
-  const clearFilters = () => { setQ(""); setFilter("all"); setFl(NO_FILTERS); };
+  const nFilters = Object.values(fl).filter(Boolean).length + (q.trim() ? 1 : 0);
+  const clearFilters = () => { setQ(""); setFl(NO_FILTERS); };
 
   const rows = useMemo(() => {
     const n = norm(q);
     const list = all.filter((h) => {
-      if (filter === "on" && !h.active) return false;
-      if (filter === "new" && h.known) return false;
-      if (filter === "blocked" && h.block === "none") return false;
+      for (const ax of AXES) if (fl[ax.k] && !ax.opts.find((o) => o[0] === fl[ax.k])[2](h)) return false;
       const ms = h.members || [h];
-      if (fl.conn && !ms.some((m) => m.interface === fl.conn)) return false;
+      if (fl.link && !ms.some((m) => m.interface === fl.link)) return false;
       if (fl.type && devType(h) !== fl.type) return false;
       if (fl.owner && (fl.owner === "__none" ? h.owner : h.owner !== fl.owner)) return false;
       if (fl.group && !(h.groups || []).includes(fl.group)) return false;
@@ -228,9 +227,9 @@ export default function Dispositivos({ route }) {
     });
     const kf = keyOf[sort.k];
     return list.sort((a, b) => (kf(a) > kf(b) ? 1 : kf(a) < kf(b) ? -1 : 0) * sort.dir);
-  }, [all, q, filter, fl, sort]);
+  }, [all, q, fl, sort]);
 
-  const counts = { on: all.filter((h) => h.active).length, new: all.filter((h) => !h.known).length, blocked: all.filter((h) => h.block !== "none").length };
+  const on = all.filter((h) => h.active).length;
   const chosen = rows.filter((h) => sel.has(h.mac));
   const hidden = sel.size - chosen.length;
   const onRowClick = (e, h, i) => {
@@ -297,17 +296,18 @@ export default function Dispositivos({ route }) {
   };
   const sortBy = (k) => setSort((s) => ({ k, dir: s.k === k ? -s.dir : 1 }));
 
-  return html`<${PageHead} title="Dispositivos" desc=${res.data ? `${counts.on} conectados de ${all.length} conocidos por el router.` : "Aparatos que ha visto el router."}>
+  return html`<${PageHead} title="Dispositivos" desc=${res.data ? `${on} conectados de ${all.length} conocidos por el router.` : "Aparatos que ha visto el router."}>
       <${Segmented} label="Vista" value=${view} onChange=${pickView} options=${[{ value: "tabla", label: "Tabla" }, { value: "mapa", label: "Mapa de red" }]} />
       <${Button} icon="download" onClick=${csv} disabled=${!rows.length}>Exportar CSV<//>
       <${Button} icon="refresh" onClick=${() => res.reload()}>Actualizar<//><//>
     ${view === "mapa" ? (res.data ? html`<${Mapa} hosts=${all} />` : html`<${Skel} rows=${5} h=${28} />`) : html`<${Panel} flush>
       <div class="row wrap" style="padding:12px 16px;border-bottom:1px solid var(--line)">
         <div class="search"><${Icon} name="search" /><input class="input" type="search" placeholder="Buscar por nombre, IP, MAC, dueño…" aria-label="Buscar dispositivos" value=${q} onInput=${(e) => setQ(e.target.value)} /></div>
-        <${Segmented} label="Filtrar" value=${filter} onChange=${setFilter} options=${FILTERS.map((f) => ({ value: f.value, label: f.value === "all" ? f.label : `${f.label} ${counts[f.value]}` }))} />
       </div>
       <div class="row wrap filters" style="padding:8px 16px;border-bottom:1px solid var(--line)">
-        ${[["conn", "Conexión", choices.conn], ["type", "Tipo", choices.type], ["group", "Grupo", choices.group]].map(([k, label, opts]) => opts.length > 1 || fl[k] ? html`
+        ${AXES.map((ax) => html`<select class=${`select ${fl[ax.k] ? "on" : ""}`} aria-label=${ax.label} value=${fl[ax.k]} onChange=${(e) => setFl({ ...fl, [ax.k]: e.target.value })}>
+          <option value="">${ax.label}: ${ax.all.toLowerCase()}</option>${ax.opts.map(([v, l, f]) => html`<option value=${v}>${ax.label}: ${l.toLowerCase()} (${all.filter(f).length})</option>`)}</select>`)}
+        ${[["link", "Conexión", choices.link], ["type", "Tipo", choices.type], ["group", "Grupo", choices.group]].map(([k, label, opts]) => opts.length > 1 || fl[k] ? html`
           <select class="select" aria-label=${label} value=${fl[k]} onChange=${(e) => setFl({ ...fl, [k]: e.target.value })}><option value="">${label}: todas</option>${opts.map((o) => html`<option value=${o}>${o}</option>`)}</select>` : null)}
         ${choices.owner.length > 0 || fl.owner ? html`<select class="select" aria-label="Propietario" value=${fl.owner} onChange=${(e) => setFl({ ...fl, owner: e.target.value })}><option value="">Propietario: todos</option>${choices.owner.map((o) => html`<option value=${o}>${o}</option>`)}<option value="__none">Sin propietario</option></select>` : null}
         <select class="select" aria-label="IP fija" value=${fl.fixed} onChange=${(e) => setFl({ ...fl, fixed: e.target.value })}><option value="">IP: todas</option><option value="yes">Con IP fija</option><option value="no">IP variable</option></select>
