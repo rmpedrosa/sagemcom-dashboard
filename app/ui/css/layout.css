@@ -89,3 +89,14 @@
 @media (max-width: 880px) { .hide-sm { display: none !important; } }
 .page-head { flex-wrap: wrap; }
 .page-head .actions { display: flex; flex-wrap: wrap; gap: 8px; max-width: 100%; }
+
+/* Revisión de diseño (21/12): la barra superior no encoge los botones de icono ni trunca los avisos */
+.topbar .btn { flex-shrink: 0; }
+.rail-foot .only-sm { display: none; }
+@media (max-width: 880px) {
+  .rail-foot .only-sm { display: flex; }
+  /* Los avisos «Router simulado» / «NextDNS: ejemplo» no caben en la barra: pasan al pie del menú */
+  .topbar .pill { display: none; }
+  .field { flex: 1 1 100%; min-width: 0; }
+  .field .input, .field .select { width: 100%; }
+}

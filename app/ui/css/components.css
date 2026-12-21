@@ -294,3 +294,10 @@ details[open] > summary::before { transform: rotate(45deg); }
 
 details.fold { border-top: 1px solid var(--line); }
 details.fold > summary { padding: 0 16px; }
+
+.segmented { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+.segmented button { flex: none; }
+@media (pointer: coarse) { .tabs button { height: 44px; } .segmented button { height: 36px; } }
+@media (max-width: 880px) { .content .status { white-space: normal; align-items: flex-start; } }
+@media (pointer: coarse) { .btn.sm { min-height: 44px; } .topbar .btn { min-width: 44px; } }
+.pill.accent { color: light-dark(oklch(38% 0.11 var(--h)), var(--accent)); }

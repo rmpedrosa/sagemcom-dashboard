@@ -4,7 +4,7 @@ import { ui, dismissToast, closeMenu } from "./store.js";
 
 /* ---------- acciones ---------- */
 // onClick puede devolver una promesa: mientras tanto el botón queda ocupado y conserva su texto
-export function Button({ children, icon, kind = "", size = "", onClick, busy, ...rest }) {
+export function Button({ children, icon, kind = "", size = "", onClick, busy, class: extra = "", ...rest }) {
   const [running, setRunning] = useState(false);
   const alive = useRef(true);
   useEffect(() => () => { alive.current = false; }, []);
@@ -16,7 +16,7 @@ export function Button({ children, icon, kind = "", size = "", onClick, busy, ..
       try { await r; } finally { if (alive.current) setRunning(false); }
     }
   };
-  return html`<button type="button" ...${rest} class=${`btn ${kind} ${size}`} aria-busy=${running || busy ? "true" : undefined}
+  return html`<button type="button" ...${rest} class=${`btn ${kind} ${size} ${extra}`.trim()} aria-busy=${running || busy ? "true" : undefined}
     disabled=${rest.disabled || running} onClick=${run}>${icon && html`<${Icon} name=${icon} />`}${children}</button>`;
 }
 export function IconButton({ icon, label, onClick, kind = "ghost", ...rest }) {

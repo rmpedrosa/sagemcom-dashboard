@@ -27,7 +27,7 @@
 
   /* Estados: siempre con icono y texto, nunca solo color */
   --ok:   light-dark(oklch(42% 0.12 150), oklch(78% 0.14 150));
-  --warn: light-dark(oklch(46% 0.10 70),  oklch(82% 0.13 85));
+  --warn: light-dark(oklch(43% 0.10 70),  oklch(82% 0.13 85));
   --bad:  light-dark(oklch(47% 0.16 25),  oklch(74% 0.15 25));
   --ok-soft:   light-dark(oklch(42% 0.12 150 / 0.14), oklch(78% 0.14 150 / 0.16));
   --warn-soft: light-dark(oklch(46% 0.10 70 / 0.16),  oklch(82% 0.13 85 / 0.16));

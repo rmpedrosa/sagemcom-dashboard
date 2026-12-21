@@ -32,6 +32,8 @@ export function Rail({ page }) {
     <div class="rail-foot">
       <div class="row"><span>Router activo</span><b>${status.data ? fmtUptime(status.data.device.uptime) : "—"}</b></div>
       <div class="row"><span>NextDNS</span><b>${health.data?.profile || "—"}</b></div>
+      ${status.data?.mock && html`<div class="row only-sm"><span>Router</span><b>Simulado</b></div>`}
+      ${ui.use().demoDns && html`<div class="row only-sm"><span>NextDNS</span><b>Datos de ejemplo</b></div>`}
     </div></aside>`;
 }
 
