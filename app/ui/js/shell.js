@@ -3,7 +3,7 @@ import { Icon } from "./icons.js";
 import { GROUPS, PAGES, go, href } from "./nav.js";
 import { useApi } from "./api.js";
 import { ui, setTheme, setDensity, toast } from "./store.js";
-import { Button, IconButton, Pill, Segmented, Dialog, Kbd, Status, Field, Banner } from "./ui.js";
+import { Button, IconButton, Pill, Segmented, Dialog, Kbd, Status, Field, Banner, PasswordInput } from "./ui.js";
 import { fmtUptime, norm } from "./format.js";
 import { useMe } from "./auth.js";
 
@@ -82,9 +82,9 @@ export function Account() {
     <dl class="kv"><dt>Usuario</dt><dd>${u ? `${u.display} (${u.name})` : "—"}</dd><dt>Rol</dt><dd>${u?.role === "admin" ? "Administrador" : u?.role || "—"}</dd></dl>
     ${me.data?.auth === false ? html`<${Banner} tone="warn">El acceso con contraseña está desactivado (AUTH_DISABLED).<//>` : html`
       <b>Cambiar contraseña</b>
-      <${Field} label="Contraseña actual"><input class="input" type="password" autocomplete="current-password" value=${v.current} onInput=${set("current")} /><//>
-      <${Field} label="Contraseña nueva" hint="Al menos 10 caracteres"><input class="input" type="password" autocomplete="new-password" value=${v.next} onInput=${set("next")} /><//>
-      <${Field} label="Repite la nueva" error=${err}><input class="input" type="password" autocomplete="new-password" value=${v.again} onInput=${set("again")} /><//>
+      <${Field} label="Contraseña actual"><${PasswordInput} class="input" autocomplete="current-password" value=${v.current} onInput=${set("current")} /><//>
+      <${Field} label="Contraseña nueva" hint="Al menos 10 caracteres"><${PasswordInput} class="input" autocomplete="new-password" value=${v.next} onInput=${set("next")} /><//>
+      <${Field} label="Repite la nueva" error=${err}><${PasswordInput} class="input" autocomplete="new-password" value=${v.again} onInput=${set("again")} /><//>
       <div><${Button} kind="primary" disabled=${!v.current || !v.next} onClick=${change}>Cambiar contraseña<//></div>`}
   <//>`;
 }

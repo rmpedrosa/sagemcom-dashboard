@@ -53,3 +53,18 @@ def test_ca_page_is_public_and_never_serves_the_key(monkeypatch, tmp_path):
     assert c.get("/ca/rootCA-key.pem").status_code in (302, 401, 404)
     (tmp_path / "rootCA.pem").unlink()
     assert c.get("/ca/rootCA.pem").status_code == 404
+
+
+def test_open_url_uses_lan_ip_only_when_listening_on_network(monkeypatch):
+    from app import serve
+    monkeypatch.delenv("PANEL_PORT", raising=False)
+    monkeypatch.delenv("PANEL_BIND", raising=False)
+    monkeypatch.setattr(serve, "lan_ip", lambda: "192.168.1.50")
+    monkeypatch.delenv("PANEL_HTTPS", raising=False)
+    assert serve.open_url() == "http://127.0.0.1:8765"  # sin HTTPS no se escucha en la red
+    monkeypatch.setenv("PANEL_HTTPS", "1")
+    assert serve.open_url() == "https://192.168.1.50"
+    monkeypatch.setenv("PANEL_PORT", "8443")
+    assert serve.open_url() == "https://192.168.1.50:8443"
+    monkeypatch.setattr(serve, "lan_ip", lambda: "")
+    assert serve.open_url() == "https://127.0.0.1:8443"

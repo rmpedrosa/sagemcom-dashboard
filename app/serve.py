@@ -6,6 +6,7 @@ por el puerto 443 salvo que se indique `PANEL_PORT`, con el certificado de mkcer
 
     python -m app.serve            arranca el servidor
     python -m app.serve --url      imprime la URL para comprobar que responde (desde este PC)
+    python -m app.serve --open-url imprime la URL con la que se abre el navegador (IP de la red local)
     python -m app.serve --port     imprime el puerto en el que escucha
 """
 
@@ -50,6 +51,32 @@ def local_url() -> str:
     return f"{scheme}://127.0.0.1" + ("" if p == default else f":{p}")
 
 
+def lan_ip() -> str:
+    """IP de este PC en la red de casa ('' si no se averigua). No envía ningún paquete."""
+    import socket
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sk:
+            sk.connect(("192.0.2.1", 9))
+            ip = sk.getsockname()[0]
+        return "" if ip.startswith(("127.", "0.")) else ip
+    except OSError:
+        return ""
+
+
+def open_url() -> str:
+    """URL para abrir el navegador: la IP local solo si el servidor escucha en la red (HTTPS activado).
+    Sin HTTPS el servidor solo escucha en 127.0.0.1 y la IP local no respondería."""
+    if listen_host() in ("127.0.0.1", "localhost"):
+        return local_url()
+    ip = lan_ip()
+    if not ip:
+        return local_url()
+    scheme = "https" if https_enabled() else "http"
+    default = 443 if https_enabled() else 80
+    p = port()
+    return f"{scheme}://{ip}" + ("" if p == default else f":{p}")
+
+
 def uvicorn_args() -> dict:
     args = {"host": listen_host(), "port": port()}
     if https_enabled():
@@ -65,6 +92,8 @@ def uvicorn_args() -> dict:
 def main(argv: list[str]) -> None:
     if "--url" in argv:
         print(local_url())
+    elif "--open-url" in argv:
+        print(open_url())
     elif "--port" in argv:
         print(port())
     else:

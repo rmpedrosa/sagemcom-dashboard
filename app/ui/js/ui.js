@@ -23,6 +23,14 @@ export function IconButton({ icon, label, onClick, kind = "ghost", ...rest }) {
   return html`<${Button} ...${rest} kind=${`${kind} icon-only`} aria-label=${label} data-tip=${label} onClick=${onClick}><${Icon} name=${icon} /><//>`;
 }
 
+// Campo de contraseña con ojo para verla. Acepta las mismas props que un <input>.
+export function PasswordInput({ class: cls = "input", ...rest }) {
+  const [show, setShow] = useState(false);
+  return html`<span class="pw"><input ...${rest} class=${`${cls} pw-input`} type=${show ? "text" : "password"} />
+    <button type="button" class="pw-eye" aria-label=${show ? "Ocultar la contraseña" : "Mostrar la contraseña"} aria-pressed=${show} data-tip=${show ? "Ocultar" : "Mostrar"}
+      disabled=${rest.disabled} onClick=${() => setShow(!show)}><${Icon} name=${show ? "eye-off" : "eye"} /></button></span>`;
+}
+
 // onChange devuelve una promesa; si no devuelve nada o false (fallo), el interruptor vuelve a su valor
 export function Switch({ checked, onChange, label, disabled }) {
   const [v, setV] = useState(!!checked);

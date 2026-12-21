@@ -1,6 +1,6 @@
 import { html, useState } from "../lib.js";
 import { api, act, useApi, invalidate } from "../api.js";
-import { PageHead, Panel, Button, Field, Setting, Status, View, Pill, Empty, Switch, Dialog, IconButton, Banner, Check } from "../ui.js";
+import { PageHead, Panel, Button, Field, Setting, Status, View, Pill, Empty, Switch, Dialog, IconButton, Banner, Check, PasswordInput } from "../ui.js";
 import { useDraft } from "../forms.js";
 import { ask } from "../store.js";
 import { ago } from "../format.js";
@@ -27,7 +27,7 @@ function ListForm({ list, cats, onClose }) {
     <div class="row wrap"><${Field} label="Nombre"><input class="input" autofocus ...${d.bind("name")} /><//>
       <${Field} label="Servidor ntfy"><input class="input mono" ...${d.bind("server")} /><//>
       <${Field} label="Tema (topic)"><input class="input mono" ...${d.bind("topic")} /><//></div>
-    <${Field} label="Token de acceso" hint=${list?.has_token ? "Ya hay uno guardado; déjalo vacío para conservarlo." : "Solo si tu tema es privado."}><input class="input mono" type="password" autocomplete="off" ...${d.bind("token")} /><//>
+    <${Field} label="Token de acceso" hint=${list?.has_token ? "Ya hay uno guardado; déjalo vacío para conservarlo." : "Solo si tu tema es privado."}><${PasswordInput} class="input mono" autocomplete="off" ...${d.bind("token")} /><//>
     <div class="stack-s"><b>Qué avisar</b>${Object.entries(cats).map(([k, c]) => html`<${Check} key=${k} label=${c.label} checked=${rule(k).enabled} onChange=${(v) => setRule(k, { enabled: v })} />`)}</div>
     <div class="row wrap" style="align-items:flex-end"><${Check} label="Horas de silencio" checked=${d.v.quiet.enabled} onChange=${(v) => d.set("quiet", { ...d.v.quiet, enabled: v })} />
       <${Field} label="Desde"><select class="select" value=${d.v.quiet.start} onChange=${(e) => d.set("quiet", { ...d.v.quiet, start: Number(e.target.value) })}>${hours}</select><//>

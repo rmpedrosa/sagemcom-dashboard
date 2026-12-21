@@ -1,6 +1,6 @@
 import { html, useState } from "../lib.js";
 import { Icon } from "../icons.js";
-import { Button, Field, Banner } from "../ui.js";
+import { Button, Field, Banner, PasswordInput } from "../ui.js";
 
 // Pantalla de acceso. Si la cuenta aún no tiene contraseña, la primera vez se elige aquí (solo desde el propio PC).
 export default function Entrar({ next }) {
@@ -33,8 +33,8 @@ export default function Entrar({ next }) {
       <div class="login-brand"><${Icon} name="logo" size=${28} /><h1>${setup ? "Elige tu contraseña" : "Entrar al panel"}</h1></div>
       ${setup && html`<${Banner} tone="info">Es la primera vez que entra esta cuenta. Elige una contraseña de al menos 10 caracteres.<//>`}
       <${Field} label="Usuario"><input class="input" name="username" autofocus autocomplete="username" autocapitalize="none" spellcheck="false" enterkeyhint="next" value=${v.name} onInput=${set("name")} disabled=${setup} /><//>
-      <${Field} label=${setup ? "Contraseña nueva" : "Contraseña"}><input class="input" name="password" type="password" spellcheck="false" enterkeyhint=${setup ? "next" : "go"} autocomplete=${setup ? "new-password" : "current-password"} value=${v.password} onInput=${set("password")} /><//>
-      ${setup && html`<${Field} label="Repite la contraseña"><input class="input" name="password-repeat" type="password" spellcheck="false" enterkeyhint="go" autocomplete="new-password" value=${v.again} onInput=${set("again")} /><//>`}
+      <${Field} label=${setup ? "Contraseña nueva" : "Contraseña"}><${PasswordInput} class="input" name="password" spellcheck="false" enterkeyhint=${setup ? "next" : "go"} autocomplete=${setup ? "new-password" : "current-password"} value=${v.password} onInput=${set("password")} /><//>
+      ${setup && html`<${Field} label="Repite la contraseña"><${PasswordInput} class="input" name="password-repeat" spellcheck="false" enterkeyhint="go" autocomplete="new-password" value=${v.again} onInput=${set("again")} /><//>`}
       ${!setup && html`<label class="check"><input type="checkbox" checked=${v.remember} onChange=${set("remember")} /> Recordarme en este dispositivo</label>`}
       ${err && html`<p class="err" role="alert">${err}</p>`}
       <${Button} kind="primary" type="submit" busy=${busy} disabled=${!v.name.trim() || !v.password}>${setup ? "Guardar y entrar" : "Entrar"}<//>

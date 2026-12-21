@@ -9,9 +9,11 @@ $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 $python = Join-Path $root '.venv\Scripts\python.exe'
 $url = 'http://127.0.0.1:8765'
+$openUrl = $null
 if (Test-Path $python) {
     Push-Location $root
     try { $u = (& $python -m app.serve --url 2>$null | Select-Object -First 1); if ($u) { $url = $u.Trim() } } catch { }
+    try { $o = (& $python -m app.serve --open-url 2>$null | Select-Object -First 1); if ($o) { $openUrl = $o.Trim() } } catch { }
     Pop-Location
 }
 $data = Join-Path $root 'data'
@@ -58,4 +60,4 @@ if (-not (Test-Up)) {
     }
 }
 
-if (-not $NoBrowser) { Start-Process $url }
+if (-not $NoBrowser) { Start-Process $(if ($openUrl) { $openUrl } else { $url }) }

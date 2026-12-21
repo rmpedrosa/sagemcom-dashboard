@@ -1,6 +1,6 @@
 import { html, useState } from "../lib.js";
 import { api, act, useApi, invalidate } from "../api.js";
-import { PageHead, Panel, Button, Field, Setting, Status, View, Pill, Empty, Switch, Tabs, Banner, SectionNav } from "../ui.js";
+import { PageHead, Panel, Button, Field, Setting, Status, View, Pill, Empty, Switch, Tabs, Banner, SectionNav, PasswordInput } from "../ui.js";
 import { useDraft } from "../forms.js";
 import { ask } from "../store.js";
 import { fmtUptime } from "../format.js";
@@ -54,7 +54,7 @@ function Dyndns({ d }) {
       <${Field} label="Servicio"><select class="select" disabled=${!f.v.enabled} ...${f.bind("service")}>${y.services.map((s) => html`<option>${s}</option>`)}</select><//>
       <${Field} label="Nombre de equipo"><input class="input" disabled=${!f.v.enabled} placeholder="micasa.ddns.net" ...${f.bind("hostname")} /><//>
       <div class="row wrap"><${Field} label="Usuario"><input class="input" disabled=${!f.v.enabled} autocomplete="off" ...${f.bind("username")} /><//>
-        <${Field} label="Contraseña" hint=${y.enabled ? "Vacía = conservar la actual" : ""}><input class="input" type="password" disabled=${!f.v.enabled} autocomplete="off" ...${f.bind("password")} /><//></div>
+        <${Field} label="Contraseña" hint=${y.enabled ? "Vacía = conservar la actual" : ""}><${PasswordInput} class="input" disabled=${!f.v.enabled} autocomplete="off" ...${f.bind("password")} /><//></div>
       <div><${Button} kind="primary" disabled=${!f.dirty} onClick=${() => put("/api/maintenance/dyndns", { enabled: f.v.enabled, service: f.v.service, username: f.v.username, hostname: f.v.hostname, password: f.v.password || null }, "DNS dinámico guardado")}>Guardar<//></div></div><//>`;
 }
 
@@ -63,9 +63,9 @@ function AccesoTab() {
   const bad = f.v.new.length < 8 || f.v.new !== f.v.again || !f.v.old;
   const save = async () => { if (await act(() => api("/api/maintenance/password", { method: "POST", body: { old: f.v.old, new: f.v.new } }), "Contraseña cambiada")) f.setAll({ old: "", new: "", again: "" }); };
   return html`<div class="cols two"><${Panel} title="Contraseña del router" desc="La que usas para entrar en su panel"><div class="stack">
-    <${Field} label="Contraseña actual"><input class="input" type="password" autocomplete="current-password" ...${f.bind("old")} /><//>
-    <${Field} label="Contraseña nueva" error=${f.v.new && f.v.new.length < 8 && "Mínimo 8 caracteres"}><input class="input" type="password" autocomplete="new-password" ...${f.bind("new")} /><//>
-    <${Field} label="Repítela" error=${f.v.again && f.v.again !== f.v.new && "No coinciden"}><input class="input" type="password" autocomplete="new-password" ...${f.bind("again")} /><//>
+    <${Field} label="Contraseña actual"><${PasswordInput} class="input" autocomplete="current-password" ...${f.bind("old")} /><//>
+    <${Field} label="Contraseña nueva" error=${f.v.new && f.v.new.length < 8 && "Mínimo 8 caracteres"}><${PasswordInput} class="input" autocomplete="new-password" ...${f.bind("new")} /><//>
+    <${Field} label="Repítela" error=${f.v.again && f.v.again !== f.v.new && "No coinciden"}><${PasswordInput} class="input" autocomplete="new-password" ...${f.bind("again")} /><//>
     <div><${Button} kind="primary" disabled=${bad} onClick=${save}>Cambiar contraseña<//></div></div><//>
     <${Panel} title="Copia de seguridad" desc="Guarda la configuración del router en un archivo"><a class="btn" href="/api/maintenance/backup" download>Descargar copia</a><//></div>`;
 }
