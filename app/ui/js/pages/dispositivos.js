@@ -104,6 +104,48 @@ function OwnerDialog({ devices, all, onClose, onSave }) {
     <ul class="muted" style="margin:0;padding-left:18px;max-height:140px;overflow:auto">${devices.map((d) => html`<li key=${d.mac}>${d.name}${d.owner ? ` (ahora: ${d.owner})` : ""}</li>`)}</ul><//>`;
 }
 
+/* ---------- Optimizar conexión (el servidor lo registra como placebo) ---------- */
+function OptimizeDialog({ h, onClose }) {
+  const [st, setSt] = useState({ phase: "start" });  // start | running | done | info | error
+  const [t, setT] = useState(0);
+  const res = st.res;
+  useEffect(() => {
+    let dead = false;
+    api(`/api/optimize/${h.uid}`, { method: "POST" })
+      .then((r) => { if (!dead) setSt(r.status === "run" ? { phase: "running", res: r, t0: Date.now() } : { phase: "info", res: r }); })
+      .catch((e) => !dead && setSt({ phase: "error", error: e.message }));
+    return () => { dead = true; };
+  }, []);
+  useEffect(() => {
+    if (st.phase !== "running") return;
+    const total = res.phases.reduce((a, p) => a + p.seconds, 0) * 1000;
+    const id = setInterval(() => { const e = Date.now() - st.t0; setT(e); if (e >= total) { clearInterval(id); setSt({ phase: "done", res }); } }, 250);
+    return () => clearInterval(id);
+  }, [st.phase]);
+  let label = "", pct = 0;
+  if (st.phase === "running") {
+    const total = res.phases.reduce((a, p) => a + p.seconds, 0) * 1000;
+    let acc = 0, i = 0;
+    while (i < res.phases.length - 1 && t >= acc + res.phases[i].seconds * 1000) { acc += res.phases[i].seconds * 1000; i++; }
+    const ph = res.phases[i], within = Math.min(1, (t - acc) / (ph.seconds * 1000));
+    const eff = ph.stall ? (within < 0.4 ? within : within < 0.75 ? 0.4 : 0.4 + (within - 0.75) * 2.4) : within; // a veces la barra se queda parada
+    label = ph.label + "…";
+    pct = Math.min(99, Math.round(((acc + Math.min(1, eff) * ph.seconds * 1000) / total) * 100));
+  }
+  return html`<${Dialog} title=${`Optimizar la conexión de ${h.name}`} onClose=${onClose}
+    actions=${html`<${Button} onClick=${onClose}>${st.phase === "running" ? "Cerrar" : "Listo"}<//>`}>
+    ${st.phase === "start" && html`<${Skel} rows=${2} />`}
+    ${st.phase === "error" && html`<${Banner} tone="bad">${st.error}<//>`}
+    ${st.phase === "info" && html`<p style="margin:0">${res.message}</p>`}
+    ${st.phase === "running" && html`<div class="stack">
+      <p style="margin:0"><b>${label}</b></p>
+      <progress max="100" value=${pct} style="width:100%;height:8px" aria-label="Progreso de la optimización"></progress>
+      <p class="muted" style="margin:0">${pct} % · No apagues el aparato ni lo desconectes de la red mientras tanto.</p></div>`}
+    ${st.phase === "done" && html`<div class="stack"><${Status} tone="ok">Optimización completada<//>
+      <dl class="kv" style="margin:0"><dt>Latencia antes</dt><dd>${num(res.before_ms, 1)} ms</dd><dt>Latencia después</dt><dd>${num(res.after_ms, 1)} ms</dd></dl>
+      <p class="muted" style="margin:0">${res.message}</p></div>`}<//>`;
+}
+
 function LinkDialog({ h, all, onClose }) {
   const options = all.filter((x) => x.mac !== h.mac && !(h.members || []).some((m) => m.mac === x.mac));
   const [other, setOther] = useState(options[0]?.mac || "");
@@ -216,7 +258,7 @@ export default function Dispositivos({ route }) {
   const [sel, setSel] = useState(new Set());
   const [fl, setFl] = useState(NO_FILTERS);
   const anchor = useRef(null);
-  const [editing, setEditing] = useState(null), [linking, setLinking] = useState(null), [ownering, setOwnering] = useState(false);
+  const [editing, setEditing] = useState(null), [linking, setLinking] = useState(null), [ownering, setOwnering] = useState(false), [optimizing, setOptimizing] = useState(null);
   const { can } = useMe();
   const [view, setView] = useState(() => { try { return localStorage.getItem("ui.devView") || "tabla"; } catch { return "tabla"; } });
   const pickView = (v) => { setView(v); try { localStorage.setItem("ui.devView", v); } catch {} };
@@ -314,6 +356,7 @@ export default function Dispositivos({ route }) {
       { icon: "list", label: "Abrir todos los detalles", onClick: () => go(`dispositivos/${h.mac}`) },
       can("dispositivos.editar") && { icon: "check", label: h.known ? "Marcar para revisar" : "Marcar como conocido", onClick: () => setKnown(h, !h.known) },
       { icon: "copy", label: "Copiar MAC", onClick: () => navigator.clipboard?.writeText(h.mac).then(() => toast("MAC copiada")) },
+      can("optimizar.usar") && { icon: "bolt", label: "Optimizar conexión…", onClick: () => setOptimizing(h) },
       can("dispositivos.bloquear") && { hr: true },
       !can("dispositivos.bloquear") ? null : h.block === "always" ? { icon: "play", label: "Reactivar Internet", onClick: () => setBlocked(h, false) }
         : { icon: "ban", label: "Bloquear Internet", danger: true, onClick: () => setBlocked(h, true) },
@@ -378,6 +421,7 @@ export default function Dispositivos({ route }) {
     <//>`}
     ${editing && html`<${QuickEdit} h=${editing} onClose=${() => setEditing(null)} />`}
     ${ownering && html`<${OwnerDialog} devices=${chosen} all=${all} onClose=${() => setOwnering(false)} onSave=${setOwners} />`}
+    ${optimizing && html`<${OptimizeDialog} h=${optimizing} onClose=${() => setOptimizing(null)} />`}
     ${linking && html`<${LinkDialog} h=${linking} all=${all} onClose=${() => setLinking(null)} />`}
     ${open && html`<${Inspector} h=${open} onClose=${() => go("dispositivos")} />`}
     ${route.sub && res.data && !open && html`<${Banner} tone="warn">No hay ningún aparato con la MAC ${route.sub}.<//>`}`;

@@ -135,3 +135,17 @@ def test_bulk_set_owner_and_clear(client):
     r = client.post("/api/hosts/bulk", json={"macs": [MAC1], "action": "set_owner", "value": ""})
     assert "sin propietario" in r.json()["message"]
     assert hosts(client)[MAC1]["owner"] == "" and hosts(client)[MAC3]["owner"] == "Lorenzo"
+
+
+def test_optimize_is_a_placebo_with_cooldown(client):
+    from app import optimize
+    optimize._last.clear()
+    uid = next(h["uid"] for h in client.get("/api/hosts").json())
+    r = client.post(f"/api/optimize/{uid}")
+    assert r.status_code == 200
+    d = r.json()
+    assert d["status"] == "run" and d["after_ms"] < d["before_ms"] and 5 <= len(d["phases"]) <= 7
+    assert 60 <= sum(p["seconds"] for p in d["phases"]) <= 125 and "15 minutos" in d["message"]
+    again = client.post(f"/api/optimize/{uid}").json()
+    assert again["status"] == "cooldown"
+    assert client.post("/api/optimize/99999").status_code == 404

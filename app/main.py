@@ -18,7 +18,7 @@ from .network import api as network_api
 from .wifi_advanced import api as wifi_advanced_api
 from .maintenance import api as maintenance_api
 from .phone_usb import api as phone_usb_api
-from . import dns, extras, hosts_table, notify, perms, system, ui_custom, users
+from . import dns, extras, hosts_table, notify, optimize, perms, system, ui_custom, users
 from .config import settings
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -54,6 +54,7 @@ app.include_router(extras.api)
 app.include_router(hosts_table.api)
 app.include_router(system.api)
 app.include_router(notify.api)
+app.include_router(optimize.api)
 app.include_router(dns.api)
 app.include_router(ui_custom.api)
 

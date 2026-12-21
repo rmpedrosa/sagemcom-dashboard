@@ -21,6 +21,7 @@ ACTIONS: dict[str, tuple[str, int, bool]] = {
     "dispositivos.ip_fija": ("Fijar o quitar la IP", 1, True),
     "dispositivos.bloquear": ("Bloquear aparatos", 1, True),
     "dispositivos.horario": ("Horarios de Internet", 1, True),
+    "optimizar.usar": ("Optimizar la conexión de un aparato", 0, True),
     "dispositivos.lote": ("Acciones en lote e importar", 1, False),
     "dispositivos.exportar": ("Exportar la lista", 1, False),
     "dispositivos.propietario": ("Cambiar propietario de un aparato", 2, False),
@@ -95,6 +96,7 @@ _R = [
     ("DELETE", "/api/hosts/links/{mac}", "dispositivos.editar", "all"),
     ("GET", "/api/hosts/export.csv", "dispositivos.exportar", "all"),
     ("POST", "/api/hosts/bulk", "dispositivos.lote", "all"),
+    ("POST", "/api/optimize/{uid}", "optimizar.usar", "uid"),
     ("POST", "/api/hosts/import/preview", "dispositivos.lote", "all"),
     ("POST", "/api/hosts/import/apply", "dispositivos.lote", "all"),
     ("POST", "/api/hosts/{mac}/known", "dispositivos.editar", "mac"),
@@ -391,7 +393,7 @@ def template(name: str, owners: list[str] | None = None) -> list[dict]:
     own = {"all": False, "owners": owners or [], "groups": [], "devices": []}
     if name == "basico":
         return [
-            {"effect": "allow", "actions": ["dispositivos.ver", "dispositivos.editar"], "target": own, "note": "Sus aparatos"},
+            {"effect": "allow", "actions": ["dispositivos.ver", "dispositivos.editar", "optimizar.usar"], "target": own, "note": "Sus aparatos"},
             {"effect": "allow", "actions": ["diagnostico.ejecutar", "wifi.ver", "red.ver"], "target": {"all": True}, "note": "Diagnóstico y estado"},
         ]
     if name == "tutor":

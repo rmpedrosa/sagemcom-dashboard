@@ -86,7 +86,7 @@ Riesgo: 🟢 lectura sin datos sensibles · 🟡 escribe o ve datos personales �
 | Acción | Endpoints | Ámbito | Riesgo |
 |---|---|---|---|
 | `ui.personalizar` | PUT/DELETE `/api/ui/*` (textos, tema) | T | 🟢 |
-| `optimizar.usar` | (placebo, aún no existe) | Y | 🟢 |
+| `optimizar.usar` | POST `/api/optimize/{uid}` («Optimizar conexión», placebo; queda en la auditoría como «placebo») | Y | 🟢 |
 | `perfil.propio` | cambiar mi contraseña, ver mis sesiones | — siempre | 🟢 |
 
 ## Solo administrador, sin delegar

@@ -169,3 +169,18 @@ def test_bulk_owner_needs_its_own_permission(env):
     assert r.status_code == 403 and "propietario" in r.json()["detail"].lower()
     assert c.post("/api/hosts/bulk", json={"macs": [macs[0]], "action": "known"}).status_code == 200  # lo demás sigue permitido
     assert admin.post("/api/hosts/bulk", json={"macs": [macs[0]], "action": "set_owner", "value": "lorenzo"}).status_code == 200
+
+
+def test_optimize_needs_permission_and_is_audited_as_placebo(env):
+    from app import optimize
+    optimize._last.clear()
+    admin, macs = env
+    uid = {h["mac"]: h["uid"] for h in admin.get("/api/hosts").json()}
+    admin.post("/api/hosts/bulk", json={"macs": [macs[0]], "action": "set_owner", "value": "nieto"})
+    c = new_user(admin, "nieto", template="basico", owners=["nieto"])
+    assert c.post(f"/api/optimize/{uid[macs[0]]}").status_code == 200           # su aparato
+    assert c.post(f"/api/optimize/{uid[macs[1]]}").status_code == 403           # el de otro
+    from app.history import _db
+    with _db() as db:
+        rows = [r[0] for r in db.execute("SELECT action FROM audit WHERE user = 'nieto'")]
+    assert any(a.startswith("placebo: optimizar conexión") for a in rows)

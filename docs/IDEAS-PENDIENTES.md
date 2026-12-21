@@ -14,7 +14,7 @@ Sin abrirlo fuera de casa. Idea del usuario: permisos muy finos, como los tokens
 - Registro de quién hizo qué (ya existe la tabla de eventos).
 - Defensa barata previa: rechazar peticiones con `Host` u `Origin` inesperados.
 
-## «Optimizar conexión» (placebo)
+## «Optimizar conexión» (placebo) — construido (`app/optimize.py`)
 
 Acción genérica en el menú de cualquier aparato que el usuario controle. No cambia nada en el router.
 
