@@ -187,7 +187,9 @@ def _restore_schedule(uid: int, name: str, grid: dict):
 
 def _schedule_restore(uid: int, name: str, grid: dict, run_at: float):
     history.save_pending_restore(uid, run_at, name, grid)
-    scheduler.add_job(_restore_schedule, "date", run_date=datetime.fromtimestamp(run_at),
+    # Con zona explícita: una fecha "ingenua" se interpretaría en la zona del programador (Madrid)
+    # y, si el equipo está en otra zona, el bloqueo se desbloquearía al instante o horas tarde
+    scheduler.add_job(_restore_schedule, "date", run_date=datetime.fromtimestamp(run_at, tz=scheduler.timezone),
                       args=[uid, name, grid], id=f"restore-{uid}", replace_existing=True)
 
 
