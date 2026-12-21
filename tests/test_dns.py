@@ -25,6 +25,10 @@ class Fake:
             return [{"status": "default", "queries": 900}, {"status": "blocked", "queries": 100}]
         if path.endswith("/setup"):
             return {"ipv4": ["45.90.28.0"], "ipv6": [], "linkedIp": {"ip": "1.2.3.4", "ddns": None, "updateToken": "SECRETO"}}
+        if path.endswith("/logs"):
+            return [{"timestamp": "2026-12-21T10:00:01.000Z", "domain": "a.example", "status": "blocked", "clientIp": "192.168.1.50",
+                     "reasons": [{"id": "blocklist:x", "name": "Lista X"}], "device": {"id": "D1", "name": "iPhone"}, "protocol": "DNS-over-HTTPS", "encrypted": True},
+                    {"timestamp": "2026-12-21T10:00:03.500Z", "domain": "b.example", "status": "default", "clientIp": "192.168.1.51", "reasons": [], "protocol": "UDP", "encrypted": False}]
         if path.endswith("/denylist"):
             return [{"id": "ads.example.com", "active": True}]
         if path.endswith("/analytics/devices"):
@@ -96,3 +100,21 @@ def test_setup_uses_linked_ip_servers_when_ipv4_is_empty(client, fake, monkeypat
     real = {"ipv4": [], "ipv6": [], "linkedIp": {"servers": ["45.90.28.1", "45.90.30.1"], "ip": "1.2.3.4", "ddns": None}}
     monkeypatch.setattr(fake, "get", lambda path, **p: real if path.endswith("/setup") else [{"id": "abc123", "name": "Casa"}] if path == "/profiles" else {})
     assert client.get("/api/dns/setup").json()["servers"] == ["45.90.28.1", "45.90.30.1"]
+
+
+def test_live_logs_newest_first_without_client_ip(client, fake):
+    rows = client.get("/api/dns/logs").json()
+    assert [r["domain"] for r in rows] == ["b.example", "a.example"]
+    assert rows[1]["device"] == {"id": "D1", "name": "iPhone"} and rows[0]["device"] is None
+    assert "192.168" not in str(rows)
+    call = next(c for c in fake.calls if c[1].endswith("/logs"))
+    assert call[2]["from"] == "-10m"
+
+
+def test_live_logs_since_only_returns_newer(client, fake):
+    first = client.get("/api/dns/logs").json()
+    newest = first[0]["ts"]
+    assert client.get(f"/api/dns/logs?since={newest}").json() == []
+    mid = first[1]["ts"]
+    assert [r["domain"] for r in client.get(f"/api/dns/logs?since={mid}").json()] == ["b.example"]
+    assert [c for c in fake.calls if c[1].endswith("/logs")][-1][2]["from"] == mid + 1

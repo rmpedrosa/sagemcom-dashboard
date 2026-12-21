@@ -125,6 +125,10 @@ export async function handle(path, method, body) {
   const route = p.replace(/^\/api\/dns\/?/, "");
   const parts = route.split("/").filter(Boolean);
 
+  if (route === "logs") { // consultas en directo de ejemplo: 0–3 nuevas por llamada
+    const n = Math.floor(Math.random() * 4), out = Array.from({ length: n }, () => randomQuery());
+    return out.map((r) => ({ ...r, ts: Date.parse(r.timestamp) }));
+  }
   if (route === "health") return health();
   if (route === "overview") {
     const s = series(24), tot = s.total.reduce((a, b) => a + b, 0), bl = s.blocked.reduce((a, b) => a + b, 0);

@@ -4,7 +4,6 @@ import { api, useApi } from "../api.js";
 import { PageHead, Panel, Button, Segmented, Tabs, Status, View, Pill, Empty, Banner, Skel, Field } from "../ui.js";
 import { TimeChart, Legend } from "../charts.js";
 import { EventList, EVENT_META } from "../domain.js";
-import { randomQuery } from "../dns-demo.js";
 import { ui } from "../store.js";
 import { fmtBps, fmtBytes, num, hhmm } from "../format.js";
 import { go } from "../nav.js";
@@ -40,23 +39,42 @@ function Dominios() {
         <td><div style=${`height:6px;border-radius:2px;background:${kind === "blocked" ? "var(--bad)" : "var(--accent)"};width:${(x.queries / max) * 100}%`}></div></td></tr>`)}</tbody></table></div>`; }}<//><//></div>`;
 }
 
+const LIVE_EVERY = 3000, LIVE_MAX = 200;
+const rowKey = (r) => `${r.timestamp}|${r.domain}|${r.device?.id || ""}`;
+
 function Directo() {
   const demo = ui.use().demoDns;
-  const [rows, setRows] = useState(() => Array.from({ length: 12 }, () => randomQuery()).reverse());
+  const [rows, setRows] = useState([]), [err, setErr] = useState(null), [loaded, setLoaded] = useState(false);
   const [paused, setPaused] = useState(false), [q, setQ] = useState(""), [only, setOnly] = useState("all");
+  const last = useRef(0);
   useEffect(() => {
     if (paused) return;
-    const t = setInterval(() => { if (!document.hidden) setRows((r) => [randomQuery(), ...r].slice(0, 200)); }, 1400);
-    return () => clearInterval(t);
+    let stop = false;
+    const poll = async () => {
+      if (document.hidden) return;
+      try {
+        const fresh = await api(`/api/dns/logs?limit=${last.current ? 50 : 100}${last.current ? `&since=${last.current}` : ""}`);
+        if (stop) return;
+        setErr(null); setLoaded(true);
+        if (fresh.length) {
+          last.current = Math.max(last.current, ...fresh.map((r) => r.ts || 0));
+          setRows((old) => { const seen = new Set(old.map(rowKey)); return [...fresh.filter((r) => !seen.has(rowKey(r))), ...old].slice(0, LIVE_MAX); });
+        }
+      } catch (e) { if (!stop) { setErr(e.message); setLoaded(true); } }
+    };
+    poll();
+    const t = setInterval(poll, LIVE_EVERY);
+    return () => { stop = true; clearInterval(t); };
   }, [paused]);
   const shown = rows.filter((r) => (only === "all" || r.status === only) && (!q || r.domain.includes(q.toLowerCase()) || (r.device?.name || "").toLowerCase().includes(q.toLowerCase())));
   return html`<div class="stack">${demo && html`<${Banner} tone="warn">Estas consultas son de ejemplo, generadas en el navegador. Cuando el panel se conecte a NextDNS verás las reales.<//>`}
+    ${err && html`<${Banner} tone="bad">No se pudieron leer las consultas: ${err}<//>`}
     <${Panel} flush title="Consultas en directo" tools=${html`<${Button} size="sm" icon=${paused ? "play" : "pause"} onClick=${() => setPaused(!paused)}>${paused ? "Reanudar" : "Pausar"}<//>`}>
       <div class="row wrap" style="padding:12px 16px;border-bottom:1px solid var(--line)"><div class="search"><${Icon} name="search" /><input class="input mono" placeholder="Filtrar por dominio o aparato" aria-label="Filtrar" value=${q} onInput=${(e) => setQ(e.target.value)} /></div>
         <${Segmented} label="Resultado" value=${only} onChange=${setOnly} options=${[{ value: "all", label: "Todas" }, { value: "blocked", label: "Bloqueadas" }, { value: "default", label: "Permitidas" }]} /></div>
-      ${shown.length ? html`<div class="table-wrap" style="max-height:560px"><table class="tbl"><thead><tr><th>Hora</th><th>Dominio</th><th>Aparato</th><th>Resultado</th></tr></thead><tbody>
+      ${!loaded ? html`<${Skel} rows=${6} h=${24} />` : shown.length ? html`<div class="table-wrap" style="max-height:560px"><table class="tbl"><thead><tr><th>Hora</th><th>Dominio</th><th>Aparato</th><th>Resultado</th></tr></thead><tbody>
         ${shown.map((r, i) => html`<tr key=${r.timestamp + r.domain + i}><td class="muted">${hhmm(Date.parse(r.timestamp) / 1000)}</td><td class="mono">${r.domain}</td><td>${r.device?.name || html`<span class="muted">Red (sin identificar)</span>`}</td>
-          <td>${r.status === "blocked" ? html`<${Status} tone="bad" icon="ban">Bloqueada${r.reasons[0] ? ` · ${r.reasons[0].name}` : ""}<//>` : html`<${Status} tone="ok">Permitida<//>`}</td></tr>`)}</tbody></table></div>` : html`<${Empty} icon="search" title="Ninguna consulta coincide" />`}<//></div>`;
+          <td>${r.status === "blocked" ? html`<${Status} tone="bad" icon="ban">Bloqueada${r.reasons[0] ? ` · ${r.reasons[0].name}` : ""}<//>` : html`<${Status} tone="ok">Permitida<//>`}</td></tr>`)}</tbody></table></div>` : html`<${Empty} icon="search" title=${rows.length ? "Ninguna consulta coincide" : "Aún no hay consultas"}>${!rows.length && "Aparecerán aquí en cuanto algún aparato pida un dominio (se actualiza cada pocos segundos)."}<//>`}<//></div>`;
 }
 
 function Eventos() {

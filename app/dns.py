@@ -5,6 +5,7 @@ Sin NEXTDNS_API_KEY configurada, todas devuelven 404 y la interfaz usa sus datos
 
 import os
 import time
+from datetime import datetime
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
@@ -109,6 +110,30 @@ def devices(hours: int = 24):
 def _servers(setup: dict) -> list[str]:
     """Servidores DNS del perfil. Con IP vinculada, `ipv4` viene vacío y están en `linkedIp.servers`."""
     return setup.get("ipv4") or (setup.get("linkedIp") or {}).get("servers") or []
+
+
+def _ts_ms(ts: str) -> int:
+    try:
+        return int(datetime.fromisoformat(ts.replace("Z", "+00:00")).timestamp() * 1000)
+    except (ValueError, AttributeError):
+        return 0
+
+
+@api.get("/logs")
+def live_logs(since: int | None = None, limit: int = 50):
+    """Últimas consultas, de la más nueva a la más antigua. `since` (ms) pide solo las posteriores.
+
+    La pantalla «Directo» lo consulta cada pocos segundos. No se devuelve la IP de cada aparato.
+    """
+    pid = net_profile()
+    params = {"limit": max(10, min(limit, 100)), "from": since + 1 if since else "-10m"}
+    rows = _wrap(lambda: client().get(f"/profiles/{pid}/logs", **params)) or []
+    out = [{"ts": _ts_ms(r.get("timestamp", "")), "timestamp": r.get("timestamp"), "domain": r.get("domain", ""),
+            "status": r.get("status", "default"), "reasons": [{"id": x.get("id"), "name": x.get("name")} for x in r.get("reasons") or []],
+            "device": ({"id": r["device"].get("id"), "name": r["device"].get("name")} if r.get("device") else None),
+            "protocol": r.get("protocol"), "encrypted": r.get("encrypted")} for r in rows]
+    out.sort(key=lambda r: r["ts"], reverse=True)
+    return [r for r in out if not since or r["ts"] > since]
 
 
 @api.get("/setup")

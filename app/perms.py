@@ -183,6 +183,7 @@ _R = [
     ("GET", "/api/dns/series", "dns.actividad", None),
     ("GET", "/api/dns/domains", "dns.actividad", None),
     ("GET", "/api/dns/devices", "dns.actividad", None),
+    ("GET", "/api/dns/logs", "dns.actividad", None),
     ("PATCH", "/api/dns/settings", "dns.editar_ajustes", None),
     ("POST", "/api/dns/lists/{w}", "dns.listas", None),
     ("PATCH", "/api/dns/lists/{w}/{i}", "dns.listas", None),
