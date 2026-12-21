@@ -15,7 +15,7 @@ import unicodedata
 from datetime import datetime
 from typing import Literal
 
-from fastapi import APIRouter
+from fastapi import Request, APIRouter
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
@@ -112,7 +112,7 @@ def _mac(s: str) -> str:
 
 class BulkBody(BaseModel):
     macs: list[str] = Field(min_length=1, max_length=500)
-    action: Literal["add_group", "remove_group", "set_type", "known", "unknown"]
+    action: Literal["add_group", "remove_group", "set_type", "set_owner", "known", "unknown"]
     value: str = Field("", max_length=40)
 
 
@@ -135,17 +135,23 @@ def bulk(macs: list[str], action: str, value: str = "") -> str:
             history.set_device_groups(mac, sorted(member_of.get(mac, set()) - {value}))
         elif action == "set_type":
             history.set_device_meta(mac, type=value)
+        elif action == "set_owner":
+            history.set_device_owner(mac, value)
         else:
             history.set_device_meta(mac)  # crea la fila si no existía
             history.set_known(mac, action == "known")
     what = {"add_group": f"añadidos a {value}", "remove_group": f"quitados de {value}",
-            "set_type": f"con tipo {value or 'detectado'}", "known": "marcados como conocidos",
+            "set_type": f"con tipo {value or 'detectado'}",
+            "set_owner": f"de {value}" if value else "sin propietario", "known": "marcados como conocidos",
             "unknown": "marcados como no revisados"}[action]
     return f"{len(macs)} dispositivo(s) {what}"
 
 
 @api.post("/bulk")
-def api_bulk(body: BulkBody):
+def api_bulk(body: BulkBody, request: Request):
+    if body.action == "set_owner":  # el propietario da acceso a otros usuarios: permiso aparte
+        from . import perms
+        perms.ensure(getattr(request.state, "user", None), "dispositivos.propietario")
     return {"ok": True, "message": bulk(body.macs, body.action, body.value)}
 
 

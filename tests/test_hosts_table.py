@@ -125,3 +125,13 @@ def test_links_group_macs_and_enrich_hosts(client):
     assert client.get("/api/hosts/links").json() == [[a, b]]
     client.delete(f"/api/hosts/links/{b}")
     assert client.get("/api/hosts/links").json() == []
+
+
+def test_bulk_set_owner_and_clear(client):
+    r = client.post("/api/hosts/bulk", json={"macs": [MAC1, MAC3], "action": "set_owner", "value": " Lorenzo "})
+    assert r.status_code == 200 and "de Lorenzo" in r.json()["message"]
+    h = hosts(client)
+    assert h[MAC1]["owner"] == h[MAC3]["owner"] == "Lorenzo"
+    r = client.post("/api/hosts/bulk", json={"macs": [MAC1], "action": "set_owner", "value": ""})
+    assert "sin propietario" in r.json()["message"]
+    assert hosts(client)[MAC1]["owner"] == "" and hosts(client)[MAC3]["owner"] == "Lorenzo"

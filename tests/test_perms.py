@@ -160,3 +160,12 @@ def test_form_resending_unchanged_fields_does_not_need_extra_permissions(env):
     body = {"name": "Mi Play", "fixed_ip": None, "type": h["type"], "notes": "", "groups": ["salon"], "owner": "lorenzo"}
     assert c.put(f"/api/hosts/{h['uid']}/details", json=body).status_code == 200
     assert c.put(f"/api/hosts/{h['uid']}/details", json={**body, "groups": ["otro"]}).status_code == 403
+
+
+def test_bulk_owner_needs_its_own_permission(env):
+    admin, macs = env
+    c = new_user(admin, "lote", grants=[{"effect": "allow", "actions": ["dispositivos.ver", "dispositivos.lote"], "target": {"all": True}}])
+    r = c.post("/api/hosts/bulk", json={"macs": [macs[0]], "action": "set_owner", "value": "lorenzo"})
+    assert r.status_code == 403 and "propietario" in r.json()["detail"].lower()
+    assert c.post("/api/hosts/bulk", json={"macs": [macs[0]], "action": "known"}).status_code == 200  # lo demás sigue permitido
+    assert admin.post("/api/hosts/bulk", json={"macs": [macs[0]], "action": "set_owner", "value": "lorenzo"}).status_code == 200

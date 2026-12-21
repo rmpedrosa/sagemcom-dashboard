@@ -19,6 +19,13 @@ const AXES = [
 const COLS = [
   ["name", "Nombre"], ["ip", "IP"], ["fixed", "IP fija"], ["interface", "Conexión"], ["type", "Tipo"], ["state", "Estado"],
 ];
+/* Tipos de aparato. Lo guardado es el texto tal cual; "" = el que detecta el router */
+const DEVICE_TYPES = ["PC", "Laptop", "Smartphone", "Tablet", "TV", "Consola", "Impresora", "Set-top box", "NAS", "Cámara", "Altavoz inteligente", "IoT", "Punto de acceso", "Otro"];
+function TypeSelect({ value, detected, extra = [], onChange, ...rest }) {
+  const opts = [...new Set([...DEVICE_TYPES, ...extra, value].filter(Boolean))].sort((a, b) => a.localeCompare(b, "es"));
+  return html`<select class="select" value=${value || ""} onChange=${(e) => onChange(e.target.value)} ...${rest}>
+    <option value="">${detected ? `Detectado por el router (${detected})` : "Sin especificar"}</option>${opts.map((o) => html`<option value=${o}>${o}</option>`)}</select>`;
+}
 const NO_FILTERS = { type: "", owner: "", group: "", fixed: "", link: "", conn: "", net: "", review: "" };
 const devType = (h) => h.user_type || h.type || "";
 const uniq = (list) => [...new Set(list.filter(Boolean))].sort((a, b) => a.localeCompare(b, "es"));
@@ -50,7 +57,7 @@ async function setKnown(h, known) {
 }
 
 async function saveDetails(h, patch, msg) {
-  const body = { name: h.name, fixed_ip: h.fixed_ip || null, type: h.user_type || h.type || "", notes: h.notes || "", groups: h.groups || [], ...patch };
+  const body = { name: h.name, fixed_ip: h.fixed_ip || null, type: h.user_type || "", notes: h.notes || "", groups: h.groups || [], ...patch };
   if (body.owner === undefined) delete body.owner;
   const r = await act(() => api(`/api/hosts/${h.uid}/details`, { method: "PUT", body }), msg);
   if (r) invalidate("/api/hosts");
@@ -63,7 +70,8 @@ function QuickEdit({ h, onClose }) {
   const ms = h.members || [h];
   const { can } = useMe();
   const owners = [...new Set((useApi("/api/hosts").data || []).map((x) => x.owner).filter(Boolean))];
-  const [f, setF] = useState({ name: h.name, type: h.user_type || h.type || "", owner: h.owner || "" });
+  const [f, setF] = useState({ name: h.name, type: h.user_type || "", owner: h.owner || "" });
+  const usedTypes = [...new Set((useApi("/api/hosts").data || []).map((x) => x.user_type).filter(Boolean))];
   const [ips, setIps] = useState(Object.fromEntries(ms.map((m) => [m.mac, m.fixed_ip || ""])));
   const bad = ms.some((m) => ips[m.mac].trim() && !isIp(ips[m.mac]));
   const bind = (k) => ({ value: f[k], onInput: (e) => setF({ ...f, [k]: e.target.value }) });
@@ -74,12 +82,26 @@ function QuickEdit({ h, onClose }) {
   const conseq = () => { const first = ips[ms[0].mac].trim() || ms[0].ip; setIps(Object.fromEntries(ms.map((m, i) => [m.mac, i === 0 ? first : nextIp(ips[ms[i - 1].mac].trim() || first)]))); };
   return html`<${Dialog} title=${`Editar ${h.name}`} onClose=${onClose} actions=${html`<${Button} onClick=${onClose}>Cancelar<//><${Button} kind="primary" disabled=${bad || !f.name.trim()} onClick=${save}>Guardar<//>`}>
     <${Field} label="Nombre"><input class="input" autofocus ...${bind("name")} onKeyDown=${(e) => e.key === "Enter" && !bad && save()} /><//>
-    <${Field} label="Tipo de aparato"><input class="input" ...${bind("type")} /><//>
+    <${Field} label="Tipo de aparato"><${TypeSelect} value=${f.type} detected=${h.type} extra=${usedTypes} onChange=${(v) => setF({ ...f, type: v })} /><//>
     ${can("dispositivos.propietario") && html`<${Field} label="Propietario" hint="De quién es: sirve para dar permisos («todo Lorenzo»). Vacío = de nadie."><input class="input" list="owners-list" ...${bind("owner")} /><datalist id="owners-list">${owners.map((o) => html`<option value=${o}></option>`)}</datalist><//>`}
     ${ms.map((m) => html`<${Field} key=${m.mac} label=${ms.length > 1 ? `IP fija · ${m.interface}` : "IP fija"} error=${ips[m.mac].trim() && !isIp(ips[m.mac]) && "IP no válida"} hint=${`Vacío = IP variable. MAC: ${m.mac}`}>
       <span class="row"><input class="input mono" placeholder="192.168.1.xx" value=${ips[m.mac]} onInput=${(e) => setIps({ ...ips, [m.mac]: e.target.value })} />
       <${Button} onClick=${() => setIps({ ...ips, [m.mac]: m.ip })}>Usar ${m.ip}<//></span><//>`)}
     ${ms.length > 1 && html`<div><${Button} icon="link" onClick=${conseq}>Dos IPs seguidas<//></div>`}<//>`;
+}
+
+function OwnerDialog({ devices, all, onClose, onSave }) {
+  const owners = [...new Set(all.map((x) => x.owner).filter(Boolean))].sort((a, b) => a.localeCompare(b, "es"));
+  const current = [...new Set(devices.map((d) => d.owner || ""))];
+  const [v, setV] = useState(current.length === 1 ? current[0] : "");
+  const name = v.trim();
+  return html`<${Dialog} title=${`Asignar propietario a ${devices.length} ${devices.length === 1 ? "aparato" : "aparatos"}`} onClose=${onClose}
+    actions=${html`<${Button} onClick=${onClose}>Cancelar<//><${Button} onClick=${() => onSave("")}>Quitar propietario<//><${Button} kind="primary" disabled=${!name} onClick=${() => onSave(name)}>Asignar<//>`}>
+    <p class="muted" style="margin:0">El propietario da acceso a otros usuarios: quien tenga permisos sobre «${name || "…"}» podrá actuar sobre estos aparatos.</p>
+    <${Field} label="Propietario" hint=${current.length > 1 ? "Ahora tienen propietarios distintos; se pondrá el mismo a todos." : "Elige uno existente o escribe un nombre nuevo."}>
+      <input class="input" autofocus list="bulk-owners" value=${v} maxlength="40" onInput=${(e) => setV(e.target.value)} onKeyDown=${(e) => e.key === "Enter" && name && onSave(name)} />
+      <datalist id="bulk-owners">${owners.map((o) => html`<option value=${o}></option>`)}</datalist><//>
+    <ul class="muted" style="margin:0;padding-left:18px;max-height:140px;overflow:auto">${devices.map((d) => html`<li key=${d.mac}>${d.name}${d.owner ? ` (ahora: ${d.owner})` : ""}</li>`)}</ul><//>`;
 }
 
 function LinkDialog({ h, all, onClose }) {
@@ -122,8 +144,9 @@ const Fragment = ({ children }) => children;
 
 /* ---------- inspector ---------- */
 function Resumen({ h }) {
-  const [form, setForm] = useState({ name: h.name, fixed_ip: h.fixed_ip || "", type: h.user_type || h.type || "", notes: h.notes || "" });
-  useEffect(() => setForm({ name: h.name, fixed_ip: h.fixed_ip || "", type: h.user_type || h.type || "", notes: h.notes || "" }), [h.uid]);
+  const [form, setForm] = useState({ name: h.name, fixed_ip: h.fixed_ip || "", type: h.user_type || "", notes: h.notes || "" });
+  const usedTypes = [...new Set((useApi("/api/hosts").data || []).map((x) => x.user_type).filter(Boolean))];
+  useEffect(() => setForm({ name: h.name, fixed_ip: h.fixed_ip || "", type: h.user_type || "", notes: h.notes || "" }), [h.uid]);
   const f = (k) => ({ value: form[k], onInput: (e) => setForm({ ...form, [k]: e.target.value }) });
   const save = async () => {
     const r = await act(() => api(`/api/hosts/${h.uid}/details`, { method: "PUT", body: { name: form.name.trim(), fixed_ip: form.fixed_ip.trim() || null, type: form.type.trim(), notes: form.notes, groups: h.groups || [] } }), "Datos guardados");
@@ -138,7 +161,7 @@ function Resumen({ h }) {
       <dt>Visto por primera vez</dt><dd>${h.first_seen ? dayhhmm(h.first_seen) : "—"}</dd>
     </dl>
     <${Field} label="Nombre"><input class="input" ...${f("name")} /><//>
-    <${Field} label="Tipo de aparato"><input class="input" ...${f("type")} /><//>
+    <${Field} label="Tipo de aparato"><${TypeSelect} value=${form.type} detected=${h.type} extra=${usedTypes} onChange=${(v) => setForm({ ...form, type: v })} /><//>
     <${Field} label="IP fija" hint="Vacío = el router reparte una IP cualquiera. Debe estar dentro del rango de la red."><input class="input mono" inputmode="decimal" placeholder="192.168.1.xx" ...${f("fixed_ip")} /><//>
     <${Field} label="Notas"><textarea class="input" rows="3" ...${f("notes")}></textarea><//>
     <div class="row"><${Button} kind="primary" onClick=${save}>Guardar<//>
@@ -189,7 +212,8 @@ export default function Dispositivos({ route }) {
   const [sel, setSel] = useState(new Set());
   const [fl, setFl] = useState(NO_FILTERS);
   const anchor = useRef(null);
-  const [editing, setEditing] = useState(null), [linking, setLinking] = useState(null);
+  const [editing, setEditing] = useState(null), [linking, setLinking] = useState(null), [ownering, setOwnering] = useState(false);
+  const { can } = useMe();
   const [view, setView] = useState(() => { try { return localStorage.getItem("ui.devView") || "tabla"; } catch { return "tabla"; } });
   const pickView = (v) => { setView(v); try { localStorage.setItem("ui.devView", v); } catch {} };
   const raw = res.data || [];
@@ -292,6 +316,12 @@ export default function Dispositivos({ route }) {
     ], e.currentTarget);
   };
   const bulk = async (fn, msg) => { for (const h of chosen) await fn(h); setSel(new Set()); };
+  const setOwners = async (owner) => {
+    const macs = chosen.flatMap((h) => (h.members || [h]).map((m) => m.mac));
+    const r = await act(() => api("/api/hosts/bulk", { method: "POST", body: { macs, action: "set_owner", value: owner } }), owner ? `${chosen.length} aparatos asignados a ${owner}` : `${chosen.length} aparatos sin propietario`);
+    if (r) { invalidate("/api/hosts"); setOwnering(false); }
+    return r;
+  };
   const bulkUnblock = () => bulk((h) => setBlocked(h, false));
   const bulkBlock = async () => {
     if (!(await ask({ title: `Bloquear ${chosen.length} aparatos`, body: "Se quedarán sin Internet hasta que los reactives.", confirm: "Bloquear", danger: true }))) return;
@@ -325,6 +355,7 @@ export default function Dispositivos({ route }) {
       </div>
       ${chosen.length > 0 && html`<div class="bulkbar"><b>${chosen.length} ${chosen.length === 1 ? "seleccionado" : "seleccionados"}</b>${hidden > 0 && html`<span class="muted">(${hidden} más fuera del filtro, no se tocan)</span>`}
         <${Button} size="sm" onClick=${() => bulk((h) => setKnown(h, true))}>Marcar como conocidos<//>
+        ${can("dispositivos.propietario") && html`<${Button} size="sm" icon="users" onClick=${() => setOwnering(true)}>Asignar propietario…<//>`}
         <${Button} size="sm" onClick=${bulkUnblock}>Reactivar Internet<//>
         <${Button} size="sm" kind="danger" onClick=${bulkBlock}>Bloquear<//>
         <${Button} size="sm" onClick=${() => setSel(new Set())}>Quitar selección<//></div>`}
@@ -342,6 +373,7 @@ export default function Dispositivos({ route }) {
       <div class="tbl-foot">${rows.length} de ${all.length} aparatos<span class="muted">Clic selecciona · Ctrl+clic suma · Mayús+clic marca un rango · Ctrl+A todos · doble clic abre</span></div>`}
     <//>`}
     ${editing && html`<${QuickEdit} h=${editing} onClose=${() => setEditing(null)} />`}
+    ${ownering && html`<${OwnerDialog} devices=${chosen} all=${all} onClose=${() => setOwnering(false)} onSave=${setOwners} />`}
     ${linking && html`<${LinkDialog} h=${linking} all=${all} onClose=${() => setLinking(null)} />`}
     ${open && html`<${Inspector} h=${open} onClose=${() => go("dispositivos")} />`}
     ${route.sub && res.data && !open && html`<${Banner} tone="warn">No hay ningún aparato con la MAC ${route.sub}.<//>`}`;
