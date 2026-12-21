@@ -3,23 +3,34 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#1a1d23" media="(prefers-color-scheme: dark)">
   <title>Router Dashboard</title>
   <link rel="stylesheet" href="style.css">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect x=%273%27 y=%2716%27 width=%2726%27 height=%2711%27 rx=%273%27 fill=%27%232563eb%27/%3E%3Cpath d=%27M10 16V6M22 16V6%27 stroke=%27%232563eb%27 stroke-width=%272.5%27 stroke-linecap=%27round%27/%3E%3Ccircle cx=%279%27 cy=%2721.5%27 r=%271.6%27 fill=%27%23fff%27/%3E%3Ccircle cx=%2714%27 cy=%2721.5%27 r=%271.6%27 fill=%27%23fff%27/%3E%3C/svg%3E">
 </head>
 <body>
+  <a class="skip-link" href="#contenido" data-skip>Saltar al contenido</a>
+  <!-- Iconos (sin dependencias). Se usan con <svg class="icon"><use href="#i-..."/></svg> -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+    <symbol id="i-edit" viewBox="0 0 16 16"><path d="M11.2 2.3a1.6 1.6 0 0 1 2.3 2.3L5.4 12.7 2.5 13.5l.8-2.9z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></symbol>
+    <symbol id="i-close" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+    <symbol id="i-more" viewBox="0 0 16 16"><circle cx="3" cy="8" r="1.4" fill="currentColor"/><circle cx="8" cy="8" r="1.4" fill="currentColor"/><circle cx="13" cy="8" r="1.4" fill="currentColor"/></symbol>
+  </svg>
   <header>
     <div>
       <h1>Router <span id="model">—</span></h1>
       <p class="muted" id="subtitle">Conectando…</p>
     </div>
     <div class="header-right">
-      <span id="mock-badge" class="badge warn" hidden>MODO SIMULADO</span>
+      <span id="mock-badge" class="badge warn" hidden>Modo simulado</span>
       <span id="updated" class="muted small"></span>
-      <button type="button" class="small ui-toggle" data-ui-toggle data-noedit aria-pressed="false" title="Editar textos y apariencia (Ctrl+E)">✎ Editar</button>
+      <button type="button" class="small ui-toggle" data-ui-toggle data-noedit aria-pressed="false" title="Editar textos y apariencia (Ctrl+E)"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-edit"/></svg> Editar</button>
     </div>
   </header>
 
-  <nav class="tabs" id="tabs">
+  <nav class="tabs" id="tabs" aria-label="Secciones">
     <a href="#resumen" data-tab="resumen">Resumen</a>
     <a href="#dispositivos" data-tab="dispositivos">Dispositivos</a>
     <a href="#wifi" data-tab="wifi">Wi‑Fi</a>
@@ -29,21 +40,20 @@
     <a href="#herramientas" data-tab="herramientas">Herramientas</a>
   </nav>
 
-  <div id="error" class="error" hidden></div>
-  <div id="toast" class="toast" hidden></div>
+  <div id="error" class="error" role="alert" hidden></div>
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-  <main>
+  <main id="contenido" tabindex="-1">
     <!-- ============ RESUMEN ============ -->
     <section class="tab" id="tab-resumen">
       <div class="cards">
-        <article class="card"><h3>Internet</h3><div class="big" id="wan-status">—</div><div class="muted small" id="wan-ip"></div></article>
-        <article class="card"><h3>Tráfico ahora</h3><div class="big" id="rate-rx">—</div><div class="muted small" id="rate-tx"></div></article>
-        <article class="card"><h3>Fibra</h3><div class="big" id="gpon-rx">—</div><div class="muted small" id="gpon-extra"></div></article>
-        <article class="card"><h3>Router</h3><div class="big" id="uptime">—</div><div class="muted small" id="mem"></div></article>
-        <article class="card link" data-goto="dispositivos"><h3>Dispositivos</h3><div class="big" id="hosts-count">—</div><div class="muted small" id="hosts-extra"></div></article>
+        <article class="card"><h2 class="card-title">Internet</h2><div class="big" id="wan-status">—</div><div class="muted small" id="wan-ip"></div></article>
+        <article class="card"><h2 class="card-title">Tráfico ahora</h2><div class="big" id="rate-rx">—</div><div class="muted small" id="rate-tx"></div></article>
+        <article class="card"><h2 class="card-title">Fibra</h2><div class="big" id="gpon-rx">—</div><div class="muted small" id="gpon-extra"></div></article>
+        <article class="card"><h2 class="card-title">Router</h2><div class="big" id="uptime">—</div><div class="muted small" id="mem"></div></article>
+        <a class="card link" href="#dispositivos"><h2 class="card-title">Dispositivos</h2><div class="big" id="hosts-count">—</div><div class="muted small" id="hosts-extra"></div></a>
       </div>
 
-      <div id="unknown-alert" class="notice warn" hidden></div>
 
       <section class="panel">
         <div class="panel-head">
@@ -93,7 +103,7 @@
         <div class="panel-head">
           <div>
             <h2>Dispositivos</h2>
-            <p class="help">Todo lo que se conecta a tu router. Pulsa ✎ (o la IP, el tipo o los grupos) para abrir su ficha: nombre, IP fija, tipo, grupos y notas. También puedes cortarles Internet al momento o durante un rato, y programar horarios sin Internet.</p>
+            <p class="help">Todo lo que se conecta a tu router. Pulsa el lápiz (o la IP, el tipo o los grupos) para abrir su ficha: nombre, IP fija, tipo, grupos y notas. También puedes cortarles Internet al momento o durante un rato, y programar horarios sin Internet.</p>
           </div>
         </div>
         <div class="hosts-toolbar">
@@ -129,7 +139,7 @@
           <button type="button" class="small" data-bulk="unblock">Desbloquear</button>
           <button type="button" class="small" data-bulk="known">Marcar conocidos</button>
           <button type="button" class="small" data-bulk="export">Exportar selección</button>
-          <button type="button" class="small" data-bulk="clear">✕ Quitar selección</button>
+          <button type="button" class="small" data-bulk="clear">Quitar selección</button>
         </div>
         <div id="parental-note" class="notice" hidden></div>
         <div class="table-wrap">
@@ -150,7 +160,7 @@
                 <th><select data-filter="groups" aria-label="Filtrar por grupo"></select></th>
                 <th><select data-filter="interface" aria-label="Filtrar por conexión"></select></th>
                 <th><select data-filter="internet" aria-label="Filtrar por Internet"></select></th>
-                <th><button type="button" class="small" id="host-filters-clear" title="Quitar filtros">✕</button></th>
+                <th><button type="button" class="small" id="host-filters-clear" title="Quitar filtros" aria-label="Quitar filtros"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-close"/></svg></button></th>
               </tr>
             </thead>
             <tbody></tbody>
@@ -289,8 +299,8 @@
           <h2>Firewall y UPnP</h2>
           <p class="help">El firewall filtra lo que entra desde Internet. "Bajo" es lo normal en casa; "Alto" también restringe lo que sale y puede romper juegos o apps. El UPnP deja que los aparatos abran puertos solos: cómodo, pero menos seguro.</p>
           <form id="fw-form">
-            <div class="field"><label>Nivel</label>
-              <select name="level"><option value="LOW">Bajo (recomendado)</option><option value="MEDIUM">Medio</option><option value="HIGH">Alto</option></select></div>
+            <div class="field"><label for="fw-level">Nivel</label>
+              <select id="fw-level" name="level"><option value="LOW">Bajo (recomendado)</option><option value="MEDIUM">Medio</option><option value="HIGH">Alto</option></select></div>
             <label class="inline"><input type="checkbox" name="respond_to_ping"> Responder a ping desde Internet</label>
             <label class="inline"><input type="checkbox" name="port_scan_detection"> Detectar escaneos de puertos</label>
             <label class="inline"><input type="checkbox" name="block_fragments"> Bloquear paquetes fragmentados</label>
@@ -332,7 +342,7 @@
           <form id="media-form">
             <label class="inline"><input type="checkbox" name="smb"> Compartir el USB en la red (SMB)</label>
             <label class="inline"><input type="checkbox" name="dlna"> Servidor multimedia DLNA</label>
-            <div class="field mt"><label>Nombre del servidor multimedia</label><input name="dlna_name" maxlength="64"></div>
+            <div class="field mt"><label for="dlna-name">Nombre del servidor multimedia</label><input id="dlna-name" name="dlna_name" maxlength="64" autocomplete="off"></div>
             <div class="row end"><button class="primary">Guardar</button></div>
           </form>
         </section>
@@ -486,7 +496,7 @@
           <label class="inline expert-toggle"><input type="checkbox" id="expert-mode"> Modo experto (escritura)</label>
         </div>
         <form id="xpath-form" class="row">
-          <button type="button" id="xpath-up" title="Subir un nivel">↑</button>
+          <button type="button" id="xpath-up" title="Subir un nivel" aria-label="Subir un nivel">↑</button>
           <input id="xpath" value="Device" list="xpath-shortcuts" aria-label="xpath">
           <datalist id="xpath-shortcuts">
             <option value="Device/DeviceInfo"><option value="Device/Hosts/Hosts"><option value="Device/WiFi">
@@ -519,7 +529,7 @@
   <dialog id="schedule-dialog">
     <form method="dialog" class="dialog-body">
       <h2 id="schedule-title">Horario</h2>
-      <p class="help">Pulsa o arrastra sobre las casillas. <span class="cell-demo denied"></span> = <span id="legend-off">sin Internet</span>, <span class="cell-demo"></span> = <span id="legend-on">con Internet</span>.</p>
+      <p class="help">Pulsa o arrastra sobre las casillas (con el teclado: flechas para moverte y Espacio para cambiar). <span class="cell-demo denied"></span> = <span id="legend-off">sin Internet</span>, <span class="cell-demo"></span> = <span id="legend-on">con Internet</span>.</p>
       <div class="row wrap">
         <button type="button" data-preset="none">Todo permitido</button>
         <button type="button" data-preset="all">Todo bloqueado</button>
@@ -611,14 +621,14 @@
     </form>
   </dialog>
 
-  <script src="ui_edit.js"></script>
-  <script src="app.js"></script>
-  <script src="expert.js"></script>
-  <script src="network.js"></script>
-  <script src="wifi_adv.js"></script>
-  <script src="tools.js"></script>
-  <script src="phone_usb.js"></script>
-  <script src="extras.js"></script>
-  <script src="notify.js"></script>
+  <script src="ui_edit.js" defer></script>
+  <script src="app.js" defer></script>
+  <script src="expert.js" defer></script>
+  <script src="network.js" defer></script>
+  <script src="wifi_adv.js" defer></script>
+  <script src="tools.js" defer></script>
+  <script src="phone_usb.js" defer></script>
+  <script src="extras.js" defer></script>
+  <script src="notify.js" defer></script>
 </body>
 </html>

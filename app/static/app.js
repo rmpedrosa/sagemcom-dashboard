@@ -63,7 +63,7 @@ let toastTimer;
 function toast(msg) {
   const el = $("#toast");
   if (verifiedPending.n && Date.now() - verifiedPending.at < 5000) {
-    msg += ` · ✓ comprobado en el router (${verifiedPending.n} ${verifiedPending.n === 1 ? "valor" : "valores"})`;
+    msg += ` · comprobado en el router (${verifiedPending.n} ${verifiedPending.n === 1 ? "valor" : "valores"})`;
   }
   verifiedPending = { n: 0, at: 0 };
   el.textContent = msg;
@@ -92,11 +92,19 @@ function showTab(name) {
   if (!document.getElementById(`tab-${name}`)) name = "resumen";
   currentTab = name;
   document.querySelectorAll(".tab").forEach((t) => { t.hidden = t.id !== `tab-${name}`; });
-  document.querySelectorAll("#tabs a").forEach((a) => a.classList.toggle("active", a.dataset.tab === name));
+  document.querySelectorAll("#tabs a").forEach((a) => {
+    a.classList.toggle("active", a.dataset.tab === name);
+    if (a.dataset.tab === name) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+  });
   (loaders[name] || (() => {}))();
 }
 
 window.addEventListener("hashchange", () => showTab(location.hash.slice(1)));
+// El enlace de salto no cambia de pestaña (el # sirve para eso): solo lleva el foco al contenido
+document.querySelector("[data-skip]").addEventListener("click", (e) => {
+  e.preventDefault();
+  document.getElementById("contenido").focus();
+});
 document.querySelectorAll("[data-goto]").forEach((el) => el.addEventListener("click", () => { location.hash = el.dataset.goto; }));
 
 // ---- resumen --------------------------------------------------------------------
@@ -105,7 +113,7 @@ async function loadStatus() {
   const s = await api("/api/status");
   const d = s.device, w = s.wan, g = s.gpon;
   $("#model").textContent = d.model || "Sagemcom";
-  $("#subtitle").textContent = `${s.host} · firmware ${d.software || "?"}`;
+  $("#subtitle").textContent = `${s.host}, firmware ${d.software || "?"}`;
   $("#mock-badge").hidden = !s.mock;
   $("#wan-status").innerHTML = w.up ? '<span class="ok">Conectado</span>' : `<span class="bad">${esc(w.status || "Caído")}</span>`;
   $("#wan-ip").textContent = w.ipv4 ? `IP pública ${w.ipv4}` : "";
@@ -116,9 +124,9 @@ async function loadStatus() {
   }
   $("#gpon-rx").innerHTML = fibra;
   $("#gpon-extra").textContent = [g.rx_dbm != null ? (g.rx_dbm > -27 && g.rx_dbm < -8 ? "Señal correcta" : "Señal fuera de rango") : null,
-    g.temperature != null ? `${g.temperature} °C` : null].filter(Boolean).join(" · ");
+    g.temperature != null ? `${g.temperature} °C` : null].filter(Boolean).join(", ");
   $("#uptime").textContent = fmtUptime(d.uptime);
-  $("#mem").textContent = d.mem_used_pct != null ? `Encendido · memoria ${d.mem_used_pct} %` : "Encendido";
+  $("#mem").textContent = d.mem_used_pct != null ? `Memoria en uso: ${d.mem_used_pct} %` : "Encendido";
   $("#updated").textContent = `Actualizado ${new Date().toLocaleTimeString("es-ES")}`;
 }
 
@@ -184,13 +192,11 @@ function renderHostsSummary() {
   const unknown = active.filter((h) => !h.known);
   const blocked = hostsCache.filter((h) => h.block === "always").length;
   $("#hosts-count").textContent = `${active.length} conectados`;
-  $("#hosts-extra").textContent = [unknown.length ? `${unknown.length} sin revisar` : "Todos revisados", blocked ? `${blocked} bloqueados` : null].filter(Boolean).join(" · ");
-  const alert = $("#unknown-alert");
-  alert.hidden = !unknown.length;
-  alert.innerHTML = unknown.length
-    ? `Hay <b>${unknown.length}</b> dispositivo(s) conectados que aún no has marcado como conocidos. <button class="small" data-goto="dispositivos">Revisar</button>`
-    : "";
-  alert.querySelector("button")?.addEventListener("click", () => { location.hash = "dispositivos"; });
+  // Los aparatos sin revisar se resaltan en la propia tarjeta: un aviso aparte
+  // aparecía después de cargar y desplazaba todo lo de debajo (CLS)
+  const extra = $("#hosts-extra");
+  extra.textContent = [unknown.length ? `${unknown.length} sin revisar` : "Todos revisados", blocked ? `${blocked} bloqueados` : null].filter(Boolean).join(", ");
+  extra.classList.toggle("attention", unknown.length > 0);
 }
 
 function blockPill(h) {
@@ -319,7 +325,7 @@ function hostRow(h) {
   return `<tr class="${h.active ? "" : "inactive"}${sel ? " selected" : ""}">
     <td class="c-sel"><input type="checkbox" data-select="${esc(h.mac)}" ${sel ? "checked" : ""} aria-label="Seleccionar ${esc(h.name)}"></td>
     <td class="c-name"><span class="dot ${h.active ? "on" : ""}"></span><span class="name">${esc(h.name)}</span>
-      <button class="icon-btn" title="Editar ficha" data-act="edit" data-uid="${h.uid}">✎</button>
+      <button class="icon-btn" title="Editar ficha" aria-label="Editar ficha de ${esc(h.name)}" data-act="edit" data-uid="${h.uid}"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-edit"/></svg></button>
       ${h.known ? "" : '<span class="badge new">nuevo</span>'}${note}</td>
     <td class="c-mac mono">${esc(h.mac)}</td>
     <td class="c-ip mono editable" title="Cambiar o dejar fija la IP" data-act="edit" data-focus="fixed_ip" data-uid="${h.uid}">${hostIpCell(h)}</td>
@@ -327,7 +333,7 @@ function hostRow(h) {
     <td class="c-groups editable" title="Cambiar grupos" data-act="edit" data-focus="groups" data-uid="${h.uid}">${groups}</td>
     <td class="c-conn">${esc(h.interface)}</td>
     <td class="c-net">${blockPill(h)}</td>
-    <td class="c-menu"><button class="icon-btn kebab" title="Acciones" aria-haspopup="menu" data-act="menu" data-uid="${h.uid}">⋯</button></td>
+    <td class="c-menu"><button class="icon-btn kebab" title="Acciones" aria-label="Acciones de ${esc(h.name)}" aria-haspopup="menu" aria-expanded="false" data-act="menu" data-uid="${h.uid}"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-more"/></svg></button></td>
   </tr>`;
 }
 
@@ -519,6 +525,8 @@ function openRowMenu(btn, h) {
     `<button type="button" role="menuitem" data-menu="${act}" class="${act.startsWith("block") ? "danger-text" : ""}">${esc(label)}</button>`).join("");
   rowMenu.dataset.uid = h.uid;
   rowMenu.hidden = false;
+  document.querySelectorAll("[data-act=menu][aria-expanded=true]").forEach((b) => b.setAttribute("aria-expanded", "false"));
+  btn.setAttribute("aria-expanded", "true");
   const r = btn.getBoundingClientRect();
   const m = rowMenu.getBoundingClientRect();
   const top = r.bottom + m.height + 8 > innerHeight ? r.top - m.height - 4 : r.bottom + 4;
@@ -527,7 +535,10 @@ function openRowMenu(btn, h) {
   rowMenu.querySelector("button").focus();
 }
 
-function closeRowMenu() { rowMenu.hidden = true; }
+function closeRowMenu() {
+  rowMenu.hidden = true;
+  document.querySelectorAll("[data-act=menu][aria-expanded=true]").forEach((b) => b.setAttribute("aria-expanded", "false"));
+}
 
 document.addEventListener("click", (e) => { if (!rowMenu.hidden && !e.target.closest("#row-menu, [data-act=menu]")) closeRowMenu(); });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !rowMenu.hidden) closeRowMenu(); });
@@ -693,7 +704,7 @@ function openDevice(h, focus) {
   deviceEditing = h;
   editingUid = h.uid; // que la recarga periódica no cambie la tabla por debajo
   $("#device-title").textContent = h.name;
-  $("#device-sub").textContent = [h.mac, h.ip || "sin IP", h.interface, h.detected_type && `detectado como ${h.detected_type}`].filter(Boolean).join(" · ");
+  $("#device-sub").textContent = [h.mac, h.ip || "sin IP", h.interface, h.detected_type && `detectado como ${h.detected_type}`].filter(Boolean).join(", ");
   dfield("name").value = h.custom_name ? h.name : "";
   dfield("name").placeholder = h.name;
   dfield("type").value = h.user_type;
@@ -815,7 +826,7 @@ async function openSchedule(h) {
     return;
   }
   openScheduleEditor({
-    title: `Horario sin Internet · ${h.name}`,
+    title: `Horario sin Internet de ${h.name}`,
     grid,
     onSave: async (g) => {
       const ok = await act(() => api(`/api/hosts/${h.uid}/schedule`, { method: "PUT", body: { grid: g } }), "Horario guardado");
@@ -828,13 +839,28 @@ async function openSchedule(h) {
   });
 }
 
+// Casilla con el foco del teclado (una sola es tabulable: flechas para moverse)
+let schedFocus = { d: 0, h: 0 };
+
 function drawSchedule() {
+  const hadFocus = $("#schedule-grid").contains(document.activeElement);
+  const off = $("#legend-off").textContent;
   let html = "<tr><th></th>" + Array.from({ length: 24 }, (_, i) => `<th>${i}</th>`).join("") + "</tr>";
-  for (const d of DAYS) {
+  DAYS.forEach((d, di) => {
     html += `<tr><th class="day">${DAY_NAMES[d]}</th>` +
-      scheduleGrid[d].map((v, h) => `<td data-day="${d}" data-h="${h}" class="${v ? "denied" : ""}" title="${DAY_NAMES[d]} ${h}:00–${h + 1}:00"></td>`).join("") + "</tr>";
-  }
+      scheduleGrid[d].map((v, h) => `<td data-day="${d}" data-h="${h}" class="${v ? "denied" : ""}" role="checkbox"
+        aria-checked="${v}" aria-label="${DAY_NAMES[d]} ${h}:00–${h + 1}:00, ${esc(off)}" title="${DAY_NAMES[d]} ${h}:00–${h + 1}:00"
+        tabindex="${di === schedFocus.d && h === schedFocus.h ? 0 : -1}"></td>`).join("") + "</tr>";
+  });
   $("#schedule-grid").innerHTML = html;
+  if (hadFocus) focusScheduleCell();
+}
+
+function focusScheduleCell() {
+  const td = $(`#schedule-grid td[data-day="${DAYS[schedFocus.d]}"][data-h="${schedFocus.h}"]`);
+  $("#schedule-grid").querySelectorAll('td[tabindex="0"]').forEach((c) => { c.tabIndex = -1; });
+  td.tabIndex = 0;
+  td.focus();
 }
 
 let painting = null; // valor que se está "pintando" al arrastrar
@@ -855,7 +881,29 @@ window.addEventListener("pointerup", () => { painting = null; });
 function paint(td) {
   scheduleGrid[td.dataset.day][td.dataset.h] = painting;
   td.classList.toggle("denied", painting);
+  td.setAttribute("aria-checked", String(painting));
 }
+
+grid.addEventListener("keydown", (e) => {
+  const td = e.target.closest("td[data-day]");
+  if (!td) return;
+  const moves = { ArrowLeft: [0, -1], ArrowRight: [0, 1], ArrowUp: [-1, 0], ArrowDown: [1, 0] };
+  schedFocus = { d: DAYS.indexOf(td.dataset.day), h: Number(td.dataset.h) };
+  if (moves[e.key]) {
+    schedFocus.d = Math.min(DAYS.length - 1, Math.max(0, schedFocus.d + moves[e.key][0]));
+    schedFocus.h = Math.min(23, Math.max(0, schedFocus.h + moves[e.key][1]));
+  } else if (e.key === "Home" || e.key === "End") {
+    schedFocus.h = e.key === "Home" ? 0 : 23;
+  } else if (e.key === " " || e.key === "Enter") {
+    painting = !scheduleGrid[td.dataset.day][td.dataset.h];
+    paint(td);
+    painting = null;
+  } else {
+    return;
+  }
+  e.preventDefault();
+  focusScheduleCell();
+});
 
 document.querySelectorAll("[data-preset]").forEach((b) => b.addEventListener("click", () => {
   for (const d of DAYS) {
@@ -880,7 +928,7 @@ function signalBars(dbm) {
   if (dbm == null) return "";
   const n = dbm >= -55 ? 4 : dbm >= -65 ? 3 : dbm >= -75 ? 2 : 1;
   const label = ["", "Débil", "Regular", "Buena", "Excelente"][n];
-  return `<span class="bars" title="${dbm} dBm · ${label}">${"▮".repeat(n)}${"▯".repeat(4 - n)}</span>`;
+  return `<span class="bars" role="img" aria-label="Señal ${label}, ${dbm} dBm" title="${dbm} dBm · ${label}">${[1, 2, 3, 4].map((i) => `<i class="${i <= n ? "on" : ""}"></i>`).join("")}</span>`;
 }
 
 let wifiRadiosCache = [];
@@ -893,13 +941,13 @@ async function loadWifi() {
       <div class="head">
         <div>
           <h2>${esc(n.ssid)}</h2>
-          <div class="muted small">${n.guest ? "Invitados · " : "Principal · "}${esc(n.band)} · ${n.enabled ? '<span class="ok">emitiendo</span>' : "apagada"}</div>
+          <div class="muted small">${n.guest ? "Invitados, " : "Principal, "}${esc(n.band)}, ${n.enabled ? '<span class="ok">emitiendo</span>' : "apagada"}</div>
         </div>
-        <label class="switch" title="Encender/apagar esta red"><input type="checkbox" data-act="toggle" ${n.enabled ? "checked" : ""}><span></span></label>
+        <label class="switch" title="Encender/apagar esta red"><input type="checkbox" data-act="toggle" ${n.enabled ? "checked" : ""} aria-label="Red ${esc(n.ssid)} encendida"><span></span></label>
       </div>
-      <div class="field"><label>Nombre de la red</label><input data-f="ssid" value="${esc(n.ssid)}" maxlength="32"></div>
-      <div class="field"><label>Contraseña</label>
-        <div class="pw"><input data-f="password" type="password" value="${esc(n.password)}" maxlength="63" autocomplete="off">
+      <div class="field"><label for="ssid-${esc(n.alias)}">Nombre de la red</label><input id="ssid-${esc(n.alias)}" data-f="ssid" value="${esc(n.ssid)}" maxlength="32" autocomplete="off" spellcheck="false"></div>
+      <div class="field"><label for="pw-${esc(n.alias)}">Contraseña</label>
+        <div class="pw"><input id="pw-${esc(n.alias)}" data-f="password" type="password" value="${esc(n.password)}" maxlength="63" autocomplete="off">
           <button type="button" class="small" data-act="show-pw">Ver</button></div></div>
       <label class="inline"><input type="checkbox" data-f="visible" ${n.visible ? "checked" : ""}> Visible (si la desmarcas, la red no aparece en la lista y hay que escribir el nombre a mano)</label>
       <div class="row end">
@@ -914,7 +962,7 @@ async function loadWifi() {
   $("#radios").innerHTML = d.radios.map((r) => `
     <div class="radio-box" data-radio="${esc(r.alias)}">
       <strong>${esc(r.band)}</strong>
-      <div class="muted small">Canal actual ${r.channel ?? "?"} · ancho ${esc(r.bandwidth)} · ${esc(r.standards)}</div>
+      <div class="muted small">Canal ${r.channel ?? "?"}, ancho ${esc(r.bandwidth)}, ${esc(r.standards)}</div>
       <div class="row" style="margin-top:8px">
         <select data-act="channel" aria-label="Canal ${esc(r.band)}">
           <option value="auto" ${r.auto_channel ? "selected" : ""}>Automático</option>

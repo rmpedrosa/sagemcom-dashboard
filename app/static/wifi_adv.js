@@ -22,12 +22,12 @@ async function loadWifiAdvanced() {
     return `
     <div class="radio-box adv-card" data-alias="${esc(n.alias)}">
       <strong>${esc(n.ssid)}</strong> <span class="muted small">${esc(BAND[n.radio] || n.radio)}</span>
-      <div class="field mt"><label>Seguridad</label>
-        <select data-f="security">${Object.entries(advData.security_modes).map(([k, v]) =>
+      <div class="field mt"><label for="sec-${esc(n.alias)}">Seguridad</label>
+        <select id="sec-${esc(n.alias)}" data-f="security">${Object.entries(advData.security_modes).map(([k, v]) =>
           `<option value="${k}" ${k === n.security ? "selected" : ""}>${esc(v)}</option>`).join("")}</select></div>
       <label class="inline"><input type="checkbox" data-f="isolation" ${n.isolation ? "checked" : ""}> Aislar clientes (los aparatos de esta red no se ven entre sí)</label>
-      <div class="field mt"><label>Máximo de aparatos conectados (0 = sin límite)</label>
-        <input type="number" min="0" max="128" data-f="max_clients" value="${n.max_clients}"></div>
+      <div class="field mt"><label for="maxcl-${esc(n.alias)}">Máximo de aparatos conectados (0 = sin límite)</label>
+        <input id="maxcl-${esc(n.alias)}" type="number" inputmode="numeric" min="0" max="128" data-f="max_clients" value="${n.max_clients}"></div>
       <label class="inline"><input type="checkbox" data-f="wps" ${n.wps.enabled ? "checked" : ""} ${n.mac_filter.mode !== "DISABLED" ? "disabled" : ""}> WPS (conectar pulsando un botón)</label>
       <div class="row end">
         <button type="button" class="small" data-act="wps-start" ${n.wps.enabled ? "" : "disabled"}>Pulsar WPS</button>
@@ -38,7 +38,7 @@ async function loadWifiAdvanced() {
         <p class="help">Decide qué aparatos pueden conectarse a esta red por su MAC. En "Solo permitir", <b>incluye tu propio móvil/ordenador</b> o te quedarás fuera.</p>
         <select data-f="mac_mode">${Object.entries(MAC_MODES).map(([k, v]) => `<option value="${k}" ${k === n.mac_filter.mode ? "selected" : ""}>${v}</option>`).join("")}</select>
         <ul class="clients mac-list">${n.mac_filter.list.map((m) => `<li><span>${esc(m.name || m.mac)} <span class="muted small mono">${esc(m.mac)}</span></span>
-          <button type="button" class="icon-btn" data-act="mac-del" data-mac="${esc(m.mac)}" title="Quitar">✕</button></li>`).join("")}</ul>
+          <button type="button" class="icon-btn" data-act="mac-del" data-mac="${esc(m.mac)}" title="Quitar" aria-label="Quitar de la lista"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-close"/></svg></button></li>`).join("")}</ul>
         <div class="row wrap">
           <select data-f="mac_add" aria-label="Añadir dispositivo"><option value="">+ Añadir dispositivo…</option>
             ${hostsCache.filter((h) => !n.mac_filter.list.some((m) => m.mac === h.mac)).map((h) => `<option value="${esc(h.mac)}">${esc(h.name)} (${esc(h.mac)})</option>`).join("")}</select>
@@ -122,7 +122,7 @@ $("#wifi-adv-networks").addEventListener("change", (e) => {
   if (!sel || !sel.value) return;
   const opt = sel.selectedOptions[0];
   const li = document.createElement("li");
-  li.innerHTML = `<span>${esc(opt.textContent)}</span><button type="button" class="icon-btn" data-act="mac-del" data-mac="${esc(sel.value)}" title="Quitar">✕</button>`;
+  li.innerHTML = `<span>${esc(opt.textContent)}</span><button type="button" class="icon-btn" data-act="mac-del" data-mac="${esc(sel.value)}" title="Quitar" aria-label="Quitar de la lista"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-close"/></svg></button>`;
   sel.closest("details").querySelector(".mac-list").appendChild(li);
   opt.remove();
   sel.value = "";
@@ -155,7 +155,7 @@ document.querySelectorAll("[data-scan]").forEach((b) => b.addEventListener("clic
     const current = (wifiRadiosCache || []).find((x) => x.alias === b.dataset.scan);
     const best = r.advice.best;
     out.innerHTML = `
-      <p class="mt">${r.networks.length} redes encontradas. Canal más libre: <b>${best ?? "?"}</b>${current ? ` (ahora usas el ${current.channel}${current.channel === best ? " ✔" : ""})` : ""}.</p>
+      <p class="mt">${r.networks.length} redes encontradas. Canal más libre: <b>${best ?? "?"}</b>${current ? ` (ahora usas el ${current.channel}${current.channel === best ? ", que ya es el mejor" : ""})` : ""}.</p>
       <div class="table-wrap"><table><thead><tr><th>Red</th><th>Canal</th><th>Señal</th></tr></thead><tbody>
       ${r.networks.map((n) => `<tr><td>${esc(n.ssid)}</td><td>${n.channel || "?"}</td><td>${signalBars(n.signal_dbm)} <span class="muted small">${n.signal_dbm ?? "?"} dBm</span></td></tr>`).join("")}
       </tbody></table></div>`;
