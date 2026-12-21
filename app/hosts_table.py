@@ -48,15 +48,53 @@ def enriched_hosts() -> list[dict]:
     for name, macs in history.groups().items():
         for m in macs:
             member_of.setdefault(m, []).append(name)
+    linked = {m: grp for grp in links() for m in grp}
     out = []
     for h in router.hosts():
         d = seen.get(h["mac"], {})
         out.append({**h, "known": bool(d.get("known")), "first_seen": d.get("first_seen"),
                     "blocked_until": pending.get(h["uid"]),
                     "detected_type": h["type"], "user_type": d.get("type") or "",
-                    "type": d.get("type") or h["type"], "notes": d.get("notes") or "",
-                    "fixed_ip": fixed.get(h["mac"]), "groups": member_of.get(h["mac"], [])})
+                    "type": d.get("type") or h["type"], "notes": d.get("notes") or "", "owner": d.get("owner") or "",
+                    "fixed_ip": fixed.get(h["mac"]), "groups": member_of.get(h["mac"], []),
+                    "linked_macs": [m for m in linked.get(h["mac"], []) if m != h["mac"]]})
     return out
+
+
+def links() -> list[list[str]]:
+    """Fichas con varias MAC (p. ej. el Wi-Fi y el cable del mismo portátil)."""
+    return [list(g) for g in (history.get_setting("device_links", []) or [])]
+
+
+class LinkBody(BaseModel):
+    macs: list[str]
+
+
+@api.get("/links")
+def api_links():
+    return links()
+
+
+@api.put("/links")
+def api_link(body: LinkBody):
+    macs = list(dict.fromkeys(_mac(m) for m in body.macs))
+    if len(macs) < 2 or any(not MAC_RE.match(m) for m in macs):
+        raise ValueError("Indica al menos dos MAC válidas")
+    # Una MAC solo puede estar en una ficha: las fichas que compartan alguna se fusionan
+    merged = set(macs)
+    keep = []
+    for g in links():
+        (merged.update(g) if merged & set(g) else keep.append(g))
+    history.set_setting("device_links", keep + [sorted(merged)])
+    return {"ok": True}
+
+
+@api.delete("/links/{mac}")
+def api_unlink(mac: str):
+    mac = _mac(mac)
+    rest = [g2 for g2 in ([m for m in g if m != mac] for g in links()) if len(g2) >= 2]
+    history.set_setting("device_links", rest or None)
+    return {"ok": True}
 
 
 def ip_key(ip: str):

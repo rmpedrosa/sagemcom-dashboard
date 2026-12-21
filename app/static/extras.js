@@ -12,7 +12,7 @@ async function loadReport() {
       <div><h3>Descargado</h3><div class="big">${r.total_down_gb} GB</div><div class="muted small">subido ${r.total_up_gb} GB</div></div>
       <div><h3>Caídas</h3><div class="big ${r.outages ? "bad" : "ok"}">${r.outages}</div><div class="muted small">${r.downtime_min} min sin Internet</div></div>
       <div><h3>Pico</h3><div class="big">${r.peak_down_mbps}</div><div class="muted small">Mbit/s de bajada</div></div>
-      <div><h3>Nuevos</h3><div class="big">${r.new_devices.length}</div><div class="muted small">aparatos${r.intruders.length ? ` · <span class="bad">${r.intruders.length} de madrugada</span>` : ""}</div></div>
+      <div><h3>Nuevos</h3><div class="big">${r.new_devices.length}</div><div class="muted small">aparatos</div></div>
     </div>
     ${r.per_day.length > 1 ? `<div class="bars-chart" title="Consumo por día">${r.per_day.map((d) => `
       <div class="bar-col" title="${esc(d.day)}: ↓ ${d.down_gb} GB · ↑ ${d.up_gb} GB">

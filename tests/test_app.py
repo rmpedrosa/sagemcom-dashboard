@@ -102,3 +102,12 @@ def test_hosts_cached_and_invalidated_by_writes(client):
         assert names[uid] == "Probando caché"  # la escritura invalida la caché
     finally:
         router._read_hosts = orig
+
+
+def test_clean_routes_serve_the_ui(client):
+    for path in ("/", "/dispositivos", "/dns/filtrado", "/dispositivos/aa:bb:cc:dd:ee:ff"):
+        r = client.get(path)
+        assert r.status_code == 200 and "<div id=\"app\">" in r.text, path
+    assert client.get("/api/no-existe").status_code == 404
+    assert client.get("/js/main.js").status_code == 200
+    assert client.get("/js/no-existe.js").status_code == 404

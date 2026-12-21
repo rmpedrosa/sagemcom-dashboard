@@ -1,0 +1,276 @@
+import { html, useState, useMemo, useEffect } from "../lib.js";
+import { Icon } from "../icons.js";
+import { api, act, useApi, invalidate } from "../api.js";
+import { Dialog, PageHead, Panel, Button, IconButton, Segmented, Tabs, Field, Setting, Status, Pill, Check, Drawer, Skel, Empty, ErrorState, Banner, Switch } from "../ui.js";
+import { openMenu, ask, toast } from "../store.js";
+import { norm, ipNum, DAYS, DAY_LABEL, ago, dayhhmm, num } from "../format.js";
+import { blockLabel } from "../domain.js";
+import { go, href } from "../nav.js";
+import { isIp } from "../forms.js";
+import Mapa from "./mapa.js";
+import { useMe } from "../auth.js";
+
+const FILTERS = [
+  { value: "all", label: "Todos" }, { value: "on", label: "Conectados" },
+  { value: "new", label: "Sin revisar" }, { value: "blocked", label: "Bloqueados" },
+];
+const COLS = [
+  ["name", "Nombre"], ["ip", "IP"], ["fixed", "IP fija"], ["interface", "Conexión"], ["type", "Tipo"], ["state", "Estado"],
+];
+const keyOf = {
+  name: (h) => norm(h.name), ip: (h) => ipNum(h.ip), fixed: (h) => (h.fixed_ip ? ipNum(h.fixed_ip) : Infinity), interface: (h) => norm(h.interface),
+  type: (h) => norm(h.type), state: (h) => (h.block === "always" ? 0 : h.active ? 1 : 2),
+};
+
+function StateCell({ h }) {
+  if (h.block === "always") return html`<${Status} tone="bad" icon="ban">${blockLabel(h)}<//>`;
+  if (h.block === "schedule") return html`<${Status} tone="warn" icon="clock">Con horario<//>`;
+  return h.active ? html`<${Status} tone="ok">Conectado<//>` : html`<${Status} tone="off">Desconectado<//>`;
+}
+
+async function setBlocked(h, blocked, minutes) {
+  const r = await act(() => api(`/api/hosts/${h.uid}/block`, { method: "POST", body: { blocked, minutes: minutes || null } }),
+    blocked ? `${h.name} bloqueado` : `${h.name} desbloqueado`);
+  if (r) invalidate("/api/hosts");
+  return r;
+}
+async function setKnown(h, known) {
+  const r = await act(() => api(`/api/hosts/${encodeURIComponent(h.mac)}/known`, { method: "POST", body: { known } }), known ? `${h.name} marcado como conocido` : `${h.name} marcado para revisar`);
+  if (r) invalidate("/api/hosts");
+  return r;
+}
+
+async function saveDetails(h, patch, msg) {
+  const body = { name: h.name, fixed_ip: h.fixed_ip || null, type: h.user_type || h.type || "", notes: h.notes || "", groups: h.groups || [], ...patch };
+  if (body.owner === undefined) delete body.owner;
+  const r = await act(() => api(`/api/hosts/${h.uid}/details`, { method: "PUT", body }), msg);
+  if (r) invalidate("/api/hosts");
+  return r;
+}
+
+const nextIp = (ip) => { const p = String(ip).split("."); if (p.length !== 4) return ""; p[3] = String(Number(p[3]) + 1); return p.join("."); };
+
+function QuickEdit({ h, onClose }) {
+  const ms = h.members || [h];
+  const { can } = useMe();
+  const owners = [...new Set((useApi("/api/hosts").data || []).map((x) => x.owner).filter(Boolean))];
+  const [f, setF] = useState({ name: h.name, type: h.user_type || h.type || "", owner: h.owner || "" });
+  const [ips, setIps] = useState(Object.fromEntries(ms.map((m) => [m.mac, m.fixed_ip || ""])));
+  const bad = ms.some((m) => ips[m.mac].trim() && !isIp(ips[m.mac]));
+  const bind = (k) => ({ value: f[k], onInput: (e) => setF({ ...f, [k]: e.target.value }) });
+  const save = async () => {
+    for (const m of ms) if (!(await saveDetails(m, { name: f.name.trim(), type: f.type.trim(), fixed_ip: ips[m.mac].trim() || null, owner: f.owner.trim() }, ms.length > 1 ? `${m.interface}: guardado` : "Datos guardados"))) return;
+    onClose();
+  };
+  const conseq = () => { const first = ips[ms[0].mac].trim() || ms[0].ip; setIps(Object.fromEntries(ms.map((m, i) => [m.mac, i === 0 ? first : nextIp(ips[ms[i - 1].mac].trim() || first)]))); };
+  return html`<${Dialog} title=${`Editar ${h.name}`} onClose=${onClose} actions=${html`<${Button} onClick=${onClose}>Cancelar<//><${Button} kind="primary" disabled=${bad || !f.name.trim()} onClick=${save}>Guardar<//>`}>
+    <${Field} label="Nombre"><input class="input" autofocus ...${bind("name")} onKeyDown=${(e) => e.key === "Enter" && !bad && save()} /><//>
+    <${Field} label="Tipo de aparato"><input class="input" ...${bind("type")} /><//>
+    ${can("dispositivos.propietario") && html`<${Field} label="Propietario" hint="De quién es: sirve para dar permisos («todo Lorenzo»). Vacío = de nadie."><input class="input" list="owners-list" ...${bind("owner")} /><datalist id="owners-list">${owners.map((o) => html`<option value=${o}></option>`)}</datalist><//>`}
+    ${ms.map((m) => html`<${Field} key=${m.mac} label=${ms.length > 1 ? `IP fija · ${m.interface}` : "IP fija"} error=${ips[m.mac].trim() && !isIp(ips[m.mac]) && "IP no válida"} hint=${`Vacío = IP variable. MAC: ${m.mac}`}>
+      <span class="row"><input class="input mono" placeholder="192.168.1.xx" value=${ips[m.mac]} onInput=${(e) => setIps({ ...ips, [m.mac]: e.target.value })} />
+      <${Button} onClick=${() => setIps({ ...ips, [m.mac]: m.ip })}>Usar ${m.ip}<//></span><//>`)}
+    ${ms.length > 1 && html`<div><${Button} icon="link" onClick=${conseq}>Dos IPs seguidas<//></div>`}<//>`;
+}
+
+function LinkDialog({ h, all, onClose }) {
+  const options = all.filter((x) => x.mac !== h.mac && !(h.members || []).some((m) => m.mac === x.mac));
+  const [other, setOther] = useState(options[0]?.mac || "");
+  const save = async () => { if (await act(() => api("/api/hosts/links", { method: "PUT", body: { macs: [h.mac, other] } }), "Unidos en una sola ficha")) { invalidate("/api/hosts"); onClose(); } };
+  return html`<${Dialog} title=${`Unir ${h.name} con otra MAC`} onClose=${onClose} actions=${html`<${Button} onClick=${onClose}>Cancelar<//><${Button} kind="primary" disabled=${!other} onClick=${save}>Unir<//>`}>
+    <p class="muted" style="margin:0">Para un aparato con Wi-Fi y cable: se verá como una sola fila y podrás darle dos IPs seguidas.</p>
+    ${options.length ? html`<${Field} label="La otra MAC"><select class="select" value=${other} onChange=${(e) => setOther(e.target.value)}>${options.map((x) => html`<option value=${x.mac}>${x.name} · ${x.interface} · ${x.mac}</option>`)}</select><//>` : html`<${Empty} icon="devices" title="No hay otros aparatos que unir" />`}<//>`;
+}
+
+/* ---------- parrilla de horario 7×24 ---------- */
+function ScheduleGrid({ uid }) {
+  const res = useApi(`/api/hosts/${uid}/schedule`);
+  const [grid, setGrid] = useState(null);
+  const [paint, setPaint] = useState(null);
+  useEffect(() => { if (res.data) setGrid(JSON.parse(JSON.stringify(res.data.grid || res.data))); }, [res.data]);
+  useEffect(() => { const up = () => setPaint(null); addEventListener("pointerup", up); return () => removeEventListener("pointerup", up); }, []);
+  if (res.error) return html`<${ErrorState} error=${res.error} onRetry=${res.reload} />`;
+  if (!grid) return html`<${Skel} rows=${4} h=${20} />`;
+  const set = (d, i, v) => setGrid((g) => ({ ...g, [d]: g[d].map((x, j) => (j === i ? v : x)) }));
+  const dirty = JSON.stringify(grid) !== JSON.stringify(res.data.grid || res.data);
+  const any = DAYS.some((d) => grid[d].some(Boolean));
+  const save = async () => { const r = await act(() => api(`/api/hosts/${uid}/schedule`, { method: "PUT", body: { grid } }), "Horario guardado"); if (r) { res.reload(); invalidate("/api/hosts"); } return r; };
+  return html`<div class="stack-s">
+    <p class="muted" style="margin:0">Pinta las horas en las que este aparato <b>no</b> tiene Internet. Arrastra para pintar varias.</p>
+    <div class="sched" role="grid" aria-label="Horas sin Internet">
+      <span></span>${Array.from({ length: 24 }, (_, i) => html`<span class="hd">${i % 6 === 0 ? i : ""}</span>`)}
+      ${DAYS.map((d) => html`<${Fragment} key=${d}><span class="dn">${DAY_LABEL[d]}</span>${grid[d].map((on, i) => html`
+        <button type="button" class=${`cell ${on ? "on" : ""}`} aria-pressed=${on} aria-label=${`${DAY_LABEL[d]} ${i}:00 ${on ? "sin Internet" : "con Internet"}`}
+          onPointerDown=${(e) => { e.preventDefault(); const v = !on; setPaint(v); set(d, i, v); }}
+          onPointerEnter=${() => paint !== null && set(d, i, paint)}
+          onKeyDown=${(e) => (e.key === " " || e.key === "Enter") && (e.preventDefault(), set(d, i, !on))}></button>`)}<//>`)}
+    </div>
+    <div class="row"><${Button} kind="primary" disabled=${!dirty} onClick=${save}>Guardar horario<//>
+      ${any && html`<${Button} onClick=${() => setGrid(Object.fromEntries(DAYS.map((d) => [d, Array(24).fill(false)])))}>Quitar todo<//>`}
+      ${dirty && html`<span class="muted">Cambios sin guardar</span>`}</div></div>`;
+}
+const Fragment = ({ children }) => children;
+
+/* ---------- inspector ---------- */
+function Resumen({ h }) {
+  const [form, setForm] = useState({ name: h.name, fixed_ip: h.fixed_ip || "", type: h.user_type || h.type || "", notes: h.notes || "" });
+  useEffect(() => setForm({ name: h.name, fixed_ip: h.fixed_ip || "", type: h.user_type || h.type || "", notes: h.notes || "" }), [h.uid]);
+  const f = (k) => ({ value: form[k], onInput: (e) => setForm({ ...form, [k]: e.target.value }) });
+  const save = async () => {
+    const r = await act(() => api(`/api/hosts/${h.uid}/details`, { method: "PUT", body: { name: form.name.trim(), fixed_ip: form.fixed_ip.trim() || null, type: form.type.trim(), notes: form.notes, groups: h.groups || [] } }), "Datos guardados");
+    if (r) invalidate("/api/hosts");
+    return r;
+  };
+  return html`<div class="stack">
+    <dl class="kv" style="margin:0">
+      <dt>Dirección MAC</dt><dd class="mono">${h.mac}</dd>
+      <dt>IP actual</dt><dd class="mono">${h.ip}${h.fixed_ip ? html` <${Pill}>Fija<//>` : ""}</dd>
+      <dt>Conexión</dt><dd>${h.interface} · ${h.source}</dd>
+      <dt>Visto por primera vez</dt><dd>${h.first_seen ? dayhhmm(h.first_seen) : "—"}</dd>
+    </dl>
+    <${Field} label="Nombre"><input class="input" ...${f("name")} /><//>
+    <${Field} label="Tipo de aparato"><input class="input" ...${f("type")} /><//>
+    <${Field} label="IP fija" hint="Vacío = el router reparte una IP cualquiera. Debe estar dentro del rango de la red."><input class="input mono" inputmode="decimal" placeholder="192.168.1.xx" ...${f("fixed_ip")} /><//>
+    <${Field} label="Notas"><textarea class="input" rows="3" ...${f("notes")}></textarea><//>
+    <div class="row"><${Button} kind="primary" onClick=${save}>Guardar<//>
+      <${Check} checked=${h.known} label="Lo conozco" onChange=${(v) => setKnown(h, v)} /></div></div>`;
+}
+
+function Internet({ h }) {
+  const [min, setMin] = useState("60");
+  const blocked = h.block === "always";
+  return html`<div class="stack">
+    <${Setting} title=${blocked ? "Sin Internet ahora" : "Tiene Internet"} desc=${blocked ? blockLabel(h) : "Puedes cortarle el acceso de inmediato; vuelve a estar disponible cuando lo reactives."} scope="router">
+      ${blocked ? html`<${Button} icon="play" onClick=${() => setBlocked(h, false)}>Reactivar<//>` : html`<${Button} icon="ban" kind="danger" onClick=${() => setBlocked(h, true)}>Bloquear<//>`}
+    <//>
+    ${!blocked && html`<div class="row wrap">
+      <${Field} label="Bloqueo temporal"><select class="select" value=${min} onChange=${(e) => setMin(e.target.value)}>
+        ${[["15", "15 minutos"], ["30", "30 minutos"], ["60", "1 hora"], ["120", "2 horas"], ["480", "8 horas"]].map(([v, l]) => html`<option value=${v}>${l}</option>`)}</select><//>
+      <${Button} onClick=${() => setBlocked(h, true, Number(min))}>Bloquear durante ese tiempo<//></div>`}
+    <h3 style="margin:8px 0 0;font-size:var(--fs-m)">Horario</h3>
+    <${ScheduleGrid} uid=${h.uid} /></div>`;
+}
+
+function DnsTab({ h }) {
+  const dev = useApi("/api/dns/devices");
+  const m = (dev.data || []).find((d) => d.localIp === h.ip);
+  const ui_ = useMemo(() => m, [m]);
+  if (dev.error) return html`<${Empty} icon="shield" title="Sin datos de NextDNS">${dev.error.message}<//>`;
+  if (!dev.data) return html`<${Skel} rows=${3} />`;
+  return html`<div class="stack">
+    ${ui_ ? html`<dl class="kv" style="margin:0"><dt>Identificador</dt><dd class="mono">${ui_.id}</dd><dt>Perfil</dt><dd class="mono">${ui_.profile}</dd>
+      <dt>Consultas (24 h)</dt><dd>${num(ui_.queries)}</dd><dt>Bloqueadas</dt><dd>${num(ui_.blocked)} (${num((ui_.blocked / ui_.queries) * 100, 1)} %)</dd></dl>`
+      : html`<${Banner} tone="info">Este aparato usa el perfil de la red (el que reparte el router por DHCP). Sus consultas aparecen como «sin identificar» en NextDNS.<//>`}
+    <${Button} icon="shield" onClick=${() => go("dns/registros")}>Ver sus consultas<//></div>`;
+}
+
+function Inspector({ h, onClose }) {
+  const [tab, setTab] = useState("resumen");
+  return html`<${Drawer} title=${h.name} onClose=${onClose}>
+    <div class="stack"><div class="row wrap"><${StateCell} h=${h} /><span class="mono muted">${h.ip}</span></div>
+      <${Tabs} tabs=${[{ id: "resumen", label: "Resumen" }, { id: "internet", label: "Internet" }, { id: "dns", label: "DNS" }]} value=${tab} onChange=${setTab} />
+      ${tab === "resumen" ? html`<${Resumen} h=${h} />` : tab === "internet" ? html`<${Internet} h=${h} />` : html`<${DnsTab} h=${h} />`}</div><//>`;
+}
+
+/* ---------- página ---------- */
+export default function Dispositivos({ route }) {
+  const res = useApi("/api/hosts", { every: 30000 });
+  const [q, setQ] = useState("");
+  const [filter, setFilter] = useState("all");
+  const [sort, setSort] = useState({ k: "ip", dir: 1 });
+  const [sel, setSel] = useState(new Set());
+  const [editing, setEditing] = useState(null), [linking, setLinking] = useState(null);
+  const [view, setView] = useState(() => { try { return localStorage.getItem("ui.devView") || "tabla"; } catch { return "tabla"; } });
+  const pickView = (v) => { setView(v); try { localStorage.setItem("ui.devView", v); } catch {} };
+  const raw = res.data || [];
+  const all = useMemo(() => {
+    const seen = new Set(), out = [];
+    for (const h of raw) {
+      if (seen.has(h.mac)) continue;
+      const members = [h, ...raw.filter((x) => h.linked_macs?.includes(x.mac) || x.linked_macs?.includes(h.mac))].filter((x, i, a) => a.findIndex((y) => y.mac === x.mac) === i);
+      members.forEach((m) => seen.add(m.mac));
+      if (members.length === 1) { out.push(h); continue; }
+      const main = members.find((m) => m.active) || members[0];
+      out.push({ ...main, members, active: members.some((m) => m.active), known: members.every((m) => m.known), block: members.some((m) => m.block === "always") ? "always" : main.block });
+    }
+    return out;
+  }, [raw]);
+  const open = route.sub ? all.find((h) => (h.members || [h]).some((m) => m.mac === route.sub)) : null;
+
+  const rows = useMemo(() => {
+    const n = norm(q);
+    const list = all.filter((h) => {
+      if (filter === "on" && !h.active) return false;
+      if (filter === "new" && h.known) return false;
+      if (filter === "blocked" && h.block === "none") return false;
+      return !n || [h.name, h.ip, h.mac, h.type, h.notes].some((v) => norm(v).includes(n));
+    });
+    const kf = keyOf[sort.k];
+    return list.sort((a, b) => (kf(a) > kf(b) ? 1 : kf(a) < kf(b) ? -1 : 0) * sort.dir);
+  }, [all, q, filter, sort]);
+
+  const counts = { on: all.filter((h) => h.active).length, new: all.filter((h) => !h.known).length, blocked: all.filter((h) => h.block !== "none").length };
+  const toggle = (mac, on) => setSel((s) => { const n = new Set(s); on ? n.add(mac) : n.delete(mac); return n; });
+  const chosen = all.filter((h) => sel.has(h.mac));
+  const allOn = rows.length > 0 && rows.every((h) => sel.has(h.mac));
+  const menu = (e, h) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    openMenu(r.right - 180, r.bottom + 4, [
+      { icon: "edit", label: "Editar nombre, tipo e IP…", onClick: () => setEditing(h) },
+      h.fixed_ip ? { icon: "x", label: `Quitar IP fija (${h.fixed_ip})`, onClick: () => saveDetails(h, { fixed_ip: null }, "IP fija quitada") }
+        : { icon: "plug", label: `Fijar la IP actual (${h.ip})`, onClick: () => saveDetails(h, { fixed_ip: h.ip }, `${h.name} tendrá siempre ${h.ip}`) },
+      h.members ? { icon: "x", label: "Separar las MAC", onClick: () => act(() => api(`/api/hosts/links/${encodeURIComponent(h.mac)}`, { method: "DELETE" }), "Fichas separadas").then(() => invalidate("/api/hosts")) }
+        : { icon: "link", label: "Unir con otra MAC (Wi-Fi y cable)…", onClick: () => setLinking(h) },
+      { icon: "list", label: "Abrir todos los detalles", onClick: () => go(`dispositivos/${h.mac}`) },
+      { icon: "check", label: h.known ? "Marcar para revisar" : "Marcar como conocido", onClick: () => setKnown(h, !h.known) },
+      { icon: "copy", label: "Copiar MAC", onClick: () => navigator.clipboard?.writeText(h.mac).then(() => toast("MAC copiada")) },
+      { hr: true },
+      h.block === "always" ? { icon: "play", label: "Reactivar Internet", onClick: () => setBlocked(h, false) }
+        : { icon: "ban", label: "Bloquear Internet", danger: true, onClick: () => setBlocked(h, true) },
+    ], e.currentTarget);
+  };
+  const bulk = async (fn, msg) => { for (const h of chosen) await fn(h); setSel(new Set()); };
+  const bulkBlock = async () => {
+    if (!(await ask({ title: `Bloquear ${chosen.length} aparatos`, body: "Se quedarán sin Internet hasta que los reactives.", confirm: "Bloquear", danger: true }))) return;
+    await bulk((h) => setBlocked(h, true));
+  };
+  const csv = () => {
+    const esc = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+    const body = [["Nombre", "IP", "MAC", "Conexión", "Tipo", "Conectado", "Conocido"], ...rows.map((h) => [h.name, h.ip, h.mac, h.interface, h.type, h.active ? "sí" : "no", h.known ? "sí" : "no"])].map((r) => r.map(esc).join(",")).join("\n");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob(["\ufeff" + body], { type: "text/csv" }));
+    a.download = "dispositivos.csv"; a.click(); URL.revokeObjectURL(a.href);
+  };
+  const sortBy = (k) => setSort((s) => ({ k, dir: s.k === k ? -s.dir : 1 }));
+
+  return html`<${PageHead} title="Dispositivos" desc=${res.data ? `${counts.on} conectados de ${all.length} conocidos por el router.` : "Aparatos que ha visto el router."}>
+      <${Segmented} label="Vista" value=${view} onChange=${pickView} options=${[{ value: "tabla", label: "Tabla" }, { value: "mapa", label: "Mapa de red" }]} />
+      <${Button} icon="download" onClick=${csv} disabled=${!rows.length}>Exportar CSV<//>
+      <${Button} icon="refresh" onClick=${() => res.reload()}>Actualizar<//><//>
+    ${view === "mapa" ? (res.data ? html`<${Mapa} hosts=${all} />` : html`<${Skel} rows=${5} h=${28} />`) : html`<${Panel} flush>
+      <div class="row wrap" style="padding:12px 16px;border-bottom:1px solid var(--line)">
+        <div class="search"><${Icon} name="search" /><input class="input" type="search" placeholder="Buscar por nombre, IP o MAC" aria-label="Buscar dispositivos" value=${q} onInput=${(e) => setQ(e.target.value)} /></div>
+        <${Segmented} label="Filtrar" value=${filter} onChange=${setFilter} options=${FILTERS.map((f) => ({ value: f.value, label: f.value === "all" ? f.label : `${f.label} ${counts[f.value]}` }))} />
+      </div>
+      ${chosen.length > 0 && html`<div class="bulkbar"><b>${chosen.length} seleccionados</b>
+        <${Button} size="sm" onClick=${() => bulk((h) => setKnown(h, true))}>Marcar como conocidos<//>
+        <${Button} size="sm" kind="danger" onClick=${bulkBlock}>Bloquear<//>
+        <${Button} size="sm" onClick=${() => setSel(new Set())}>Quitar selección<//></div>`}
+      ${res.error && !res.data ? html`<${ErrorState} error=${res.error} onRetry=${res.reload} />` : !res.data ? html`<div class="panel-body"><${Skel} rows=${6} h=${20} /></div>` :
+        !rows.length ? html`<${Empty} icon="search" title="Ningún aparato coincide">Prueba con otra búsqueda o quita el filtro.<//>` : html`
+      <div class="table-wrap"><table class="tbl tall">
+        <thead><tr><th class="check-col"><${Check} checked=${allOn} label=${html`<span class="sr-only">Seleccionar todos</span>`} onChange=${(v) => setSel(v ? new Set(rows.map((h) => h.mac)) : new Set())} /></th>
+          ${COLS.map(([k, l]) => html`<th aria-sort=${sort.k === k ? (sort.dir > 0 ? "ascending" : "descending") : "none"}><button type="button" onClick=${() => sortBy(k)}>${l}${sort.k === k && html`<${Icon} name=${sort.dir > 0 ? "arrow-up" : "arrow-down"} size=${12} />`}</button></th>`)}
+          <th><span class="sr-only">Acciones</span></th></tr></thead>
+        <tbody>${rows.map((h) => html`<tr key=${h.mac} aria-selected=${sel.has(h.mac)} onDblClick=${() => go(`dispositivos/${h.mac}`)}>
+          <td class="check-col"><${Check} checked=${sel.has(h.mac)} label=${html`<span class="sr-only">Seleccionar ${h.name}</span>`} onChange=${(v) => toggle(h.mac, v)} /></td>
+          <td><a class="name" href=${href("dispositivos", h.mac)}><span>${h.name}${h.members && html` <${Pill}>${h.members.length} MAC<//>`}${!h.known && html` <${Pill} tone="warn">Sin revisar<//>`}</span><small class="mono">${h.members ? h.members.map((m) => m.mac).join(" · ") : h.mac}</small></a></td>
+          <td class="mono">${h.ip}</td><td class="mono">${(h.members || [h]).some((m) => m.fixed_ip) ? (h.members || [h]).map((m) => m.fixed_ip || "—").join(" / ") : html`<span class="muted">—</span>`}</td><td>${h.interface}</td><td>${h.type || "—"}</td><td><${StateCell} h=${h} /></td>
+          <td style="width:40px"><${IconButton} icon="more" label=${`Acciones de ${h.name}`} onClick=${(e) => menu(e, h)} /></td></tr>`)}</tbody></table></div>
+      <div class="tbl-foot">${rows.length} de ${all.length} aparatos</div>`}
+    <//>`}
+    ${editing && html`<${QuickEdit} h=${editing} onClose=${() => setEditing(null)} />`}
+    ${linking && html`<${LinkDialog} h=${linking} all=${all} onClose=${() => setLinking(null)} />`}
+    ${open && html`<${Inspector} h=${open} onClose=${() => go("dispositivos")} />`}
+    ${route.sub && res.data && !open && html`<${Banner} tone="warn">No hay ningún aparato con la MAC ${route.sub}.<//>`}`;
+}

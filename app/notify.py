@@ -39,11 +39,6 @@ CATEGORIES = {
                    "example": {"mensaje": "Nuevo dispositivo: Galaxy-S24 (aa:bb:cc:dd:ee:ff, 192.168.1.57)",
                                "nombre": "Galaxy-S24", "mac": "aa:bb:cc:dd:ee:ff", "ip": "192.168.1.57",
                                "tipo": "Smartphone", "grupos": "", "conexion": "WiFi"}},
-    "intruder": {"label": "Aparato desconocido conectado de madrugada", "title": "¡Intruso!", "tags": ["warning"],
-                 "priority": 5, "device": True, "vars": DEVICE_VARS, "on": True,
-                 "example": {"mensaje": "Galaxy-S24 (aa:bb:cc:dd:ee:ff, 192.168.1.57) conectado a las 03:12 y no está marcado como conocido",
-                             "nombre": "Galaxy-S24", "mac": "aa:bb:cc:dd:ee:ff", "ip": "192.168.1.57",
-                             "tipo": "Smartphone", "grupos": "", "conexion": "WiFi"}},
     "internet_down": {"label": "Internet caído", "title": "Internet caído", "tags": ["x"], "priority": 4,
                       "device": False, "vars": ["estado"], "on": True,
                       "example": {"mensaje": "Internet caído (estado WAN: DOWN)", "estado": "DOWN"}},
@@ -111,6 +106,7 @@ def load_lists() -> list[dict]:
             lists.append(lst)
         history.set_setting("notify_lists", lists)
     for lst in lists:  # categorías añadidas después de crear la lista
+        lst["rules"].pop("intruder", None)  # aviso retirado
         for c in CATEGORIES:
             lst["rules"].setdefault(c, default_rule(c))
     return lists

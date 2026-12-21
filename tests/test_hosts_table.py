@@ -110,3 +110,18 @@ def test_import_rejects_bad_files(client):
     assert client.post("/api/hosts/import/preview", json={"csv": ""}).status_code == 400
     r = client.post("/api/hosts/import/preview", json={"csv": "nombre;tipo\nx;y\n"})
     assert r.status_code == 400 and "mac" in r.json()["detail"]
+
+
+def test_links_group_macs_and_enrich_hosts(client):
+    a, b = "aa:aa:aa:00:00:01", "aa:aa:aa:00:00:02"
+    assert client.put("/api/hosts/links", json={"macs": [a, b]}).status_code == 200
+    assert client.put("/api/hosts/links", json={"macs": [a]}).status_code == 400
+    assert client.get("/api/hosts/links").json() == [[a, b]]
+    # un tercero que se une a una ficha existente la amplía
+    c = "aa:aa:aa:00:00:03"
+    client.put("/api/hosts/links", json={"macs": [b, c]})
+    assert client.get("/api/hosts/links").json() == [[a, b, c]]
+    client.delete(f"/api/hosts/links/{c}")
+    assert client.get("/api/hosts/links").json() == [[a, b]]
+    client.delete(f"/api/hosts/links/{b}")
+    assert client.get("/api/hosts/links").json() == []

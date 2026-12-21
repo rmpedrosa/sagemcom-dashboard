@@ -118,7 +118,9 @@ def test_quiet_hours():
     night, day = datetime(2026, 1, 1, 2, 0), datetime(2026, 1, 1, 12, 0)
     assert notify.build(lst, "internet_down", "x", {}, night)["priority"] == 1
     assert notify.build(lst, "internet_down", "x", {}, day)["priority"] == 4
-    assert notify.build(lst, "intruder", "x", {"mac": ""}, night)["priority"] == 5  # urgente suena siempre
+    lst["rules"]["internet_down"]["priority"] = 5
+    assert notify.build(lst, "internet_down", "x", {}, night)["priority"] == 5  # urgente suena siempre
+    lst["rules"]["internet_down"]["priority"] = 4
     lst["quiet"]["mode"] = "skip"
     assert notify.build(lst, "internet_down", "x", {}, night) is None
 

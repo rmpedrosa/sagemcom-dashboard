@@ -18,7 +18,7 @@ def client():
 
 
 def injected(client):
-    html = client.get("/").text
+    html = client.get("/legacy/").text
     start = html.index("window.UI_CUSTOM = ") + len("window.UI_CUSTOM = ")
     return html, json.loads(html[start:html.index(";</script>", start)])
 

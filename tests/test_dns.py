@@ -1,0 +1,91 @@
+import pytest
+from fastapi.testclient import TestClient
+
+from app import dns
+from app.main import app
+
+
+@pytest.fixture(scope="module")
+def client():
+    with TestClient(app) as c:
+        yield c
+
+
+class Fake:
+    key = "k"
+
+    def __init__(self):
+        self.calls = []
+
+    def get(self, path, **params):
+        self.calls.append(("GET", path, params))
+        if path == "/profiles":
+            return [{"id": "abc123", "name": "Casa"}, {"id": "def456", "name": "Móvil"}]
+        if path.endswith("/analytics/status"):
+            return [{"status": "default", "queries": 900}, {"status": "blocked", "queries": 100}]
+        if path.endswith("/setup"):
+            return {"ipv4": ["45.90.28.0"], "ipv6": [], "linkedIp": {"ip": "1.2.3.4", "ddns": None, "updateToken": "SECRETO"}}
+        if path.endswith("/denylist"):
+            return [{"id": "ads.example.com", "active": True}]
+        if path.endswith("/analytics/devices"):
+            return [{"id": "ID1", "name": "iPhone", "model": "iPhone 15", "localIp": "192.168.1.40", "queries": 5}]
+        return {}
+
+    def get_full(self, path, **params):
+        return {"data": [{"status": "default", "queries": [5, 6]}, {"status": "blocked", "queries": [1, 2]}],
+                "meta": {"series": {"times": [1700000000, 1700000900], "interval": 900}}}
+
+    def patch(self, path, body):
+        self.calls.append(("PATCH", path, body))
+
+    def post(self, path, body):
+        self.calls.append(("POST", path, body))
+
+    def delete(self, path):
+        self.calls.append(("DELETE", path))
+
+
+@pytest.fixture
+def fake(monkeypatch):
+    f = Fake()
+    monkeypatch.setenv("NEXTDNS_API_KEY", "k")
+    monkeypatch.setattr(dns, "_client", f)
+    return f
+
+
+def test_without_key_is_404(client, monkeypatch):
+    monkeypatch.delenv("NEXTDNS_API_KEY", raising=False)
+    assert client.get("/api/dns/overview").status_code == 404
+
+
+def test_overview_and_series(client, fake):
+    o = client.get("/api/dns/overview").json()
+    assert o["queries"] == 1000 and o["blocked_pct"] == 10.0 and o["profile"]["id"] == "abc123"
+    s = client.get("/api/dns/series?hours=24").json()
+    assert s["total"] == [6, 8] and s["blocked"] == [1, 2]
+
+
+def test_setup_never_leaks_update_token(client, fake):
+    r = client.get("/api/dns/setup")
+    assert "SECRETO" not in r.text and r.json()["linkedIp"]["ip"] == "1.2.3.4"
+
+
+def test_settings_patch_maps_sections(client, fake):
+    assert client.patch("/api/dns/settings", json={"path": "security.cryptojacking", "value": True}).status_code == 200
+    assert ("PATCH", "/profiles/abc123/security", {"cryptojacking": True}) in fake.calls
+    client.patch("/api/dns/settings", json={"path": "misc.blockPage", "value": False})
+    assert ("PATCH", "/profiles/abc123/settings/blockPage", {"enabled": False}) in fake.calls
+    assert client.patch("/api/dns/settings", json={"path": "nada.x", "value": 1}).status_code == 400
+
+
+def test_lists_and_devices(client, fake):
+    assert client.get("/api/dns/lists/deny").json() == [{"id": "ads.example.com", "active": True}]
+    assert client.get("/api/dns/lists/otra").status_code == 404
+    client.post("/api/dns/lists/deny", json={"id": "Malo.COM"})
+    assert ("POST", "/profiles/abc123/denylist", {"id": "malo.com", "active": True}) in fake.calls
+    assert client.get("/api/dns/devices").json()[0]["localIp"] == "192.168.1.40"
+
+
+def test_health(client, fake):
+    h = client.get("/api/dns/health").json()
+    assert {c["id"] for c in h["checks"]} == {"dhcp", "linked", "logs"}

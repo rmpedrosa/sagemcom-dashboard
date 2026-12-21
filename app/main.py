@@ -4,20 +4,20 @@ from pathlib import Path
 
 import requests
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from sagemcom import SagemcomError
 
-from . import automations, devices, history, network, router
+from . import auth, automations, devices, history, network, router
 from . import wifi as wifi_mod
 from .expert import api as expert_api
 from .network import api as network_api
 from .wifi_advanced import api as wifi_advanced_api
 from .maintenance import api as maintenance_api
 from .phone_usb import api as phone_usb_api
-from . import extras, hosts_table, notify, system, ui_custom
+from . import dns, extras, hosts_table, notify, perms, system, ui_custom, users
 from .config import settings
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -39,6 +39,8 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Sagemcom Dashboard", lifespan=lifespan)
+app.include_router(auth.api)
+app.include_router(users.api)
 app.include_router(expert_api)
 app.include_router(network_api)
 app.include_router(wifi_advanced_api)
@@ -48,7 +50,11 @@ app.include_router(extras.api)
 app.include_router(hosts_table.api)
 app.include_router(system.api)
 app.include_router(notify.api)
+app.include_router(dns.api)
 app.include_router(ui_custom.api)
+
+
+app.middleware("http")(auth.gate)  # la última en registrarse es la primera en ejecutarse
 
 
 @app.middleware("http")
@@ -120,8 +126,10 @@ def status():
 
 
 @app.get("/api/hosts")
-def hosts():
-    return hosts_table.enriched_hosts()
+def hosts(request: Request):
+    data = hosts_table.enriched_hosts()
+    user = getattr(request.state, "user", None)
+    return perms.visible(user, data) if user else data
 
 
 def _find_host(uid: int) -> dict:
@@ -150,13 +158,24 @@ class DetailsBody(BaseModel):
     type: str | None = Field(None, max_length=40)
     notes: str | None = Field(None, max_length=2000)
     groups: list[str] | None = Field(None, max_length=50)
+    owner: str | None = Field(None, max_length=40)  # persona a la que pertenece ("" = nadie)
 
 
 @app.put("/api/hosts/{uid}/details")
-def host_details(uid: int, body: DetailsBody):
+def host_details(uid: int, body: DetailsBody, request: Request):
     """Guarda de una vez lo que se edita en la ficha del dispositivo. Primero lo
     que va al router (nombre, IP fija), luego lo que solo guarda el dashboard."""
     h = _find_host(uid)
+    user = getattr(request.state, "user", None)
+    # La ficha reenvía todos los campos: solo se exige permiso para lo que de verdad cambia
+    if body.fixed_ip is not None:
+        current = next((r["ip"] for r in network.reservations() if r["mac"] == h["mac"] and r["enabled"]), None)
+        if (body.fixed_ip.strip() or None) != current:
+            perms.ensure(user, "dispositivos.ip_fija", h["mac"])
+    if body.groups is not None and set(body.groups) != {g for g, macs in history.groups().items() if h["mac"].lower() in macs}:
+        perms.ensure(user, "grupos.editar")
+    if body.owner is not None and body.owner.strip() != (history.devices().get(h["mac"].lower(), {}).get("owner") or ""):
+        perms.ensure(user, "dispositivos.propietario")
     done = []
     if body.name is not None and body.name.strip() != (h["name"] if h["custom_name"] else ""):
         devices.rename(uid, body.name, h["mac"])
@@ -171,6 +190,8 @@ def host_details(uid: int, body: DetailsBody):
         history.set_device_groups(h["mac"], body.groups)
     if body.type is not None or body.notes is not None:
         history.set_device_meta(h["mac"], type=body.type, notes=body.notes)
+    if body.owner is not None:
+        history.set_device_owner(h["mac"], body.owner)
     return {"ok": True, "message": "; ".join(done) or "Guardado"}
 
 
@@ -221,9 +242,21 @@ def parental():
     return devices.parental_status()
 
 
+def _no_secrets(data, request: Request):
+    """Quita la clave Wi-Fi de la respuesta a quien no tiene wifi.clave (lo hace el servidor, no la interfaz)."""
+    user = getattr(request.state, "user", None)
+    if user is None or perms.can(user, "wifi.clave"):
+        return data
+    def strip(x):
+        if isinstance(x, dict):
+            return {k: strip(v) for k, v in x.items() if k != "password"}
+        return [strip(i) for i in x] if isinstance(x, list) else x
+    return strip(data)
+
+
 @app.get("/api/wifi")
-def wifi():
-    return router.wifi()
+def wifi(request: Request):
+    return _no_secrets(router.wifi(), request)
 
 
 @app.get("/api/history")
@@ -276,8 +309,8 @@ class PingBody(BaseModel):
 
 
 @app.get("/api/wifi/details")
-def wifi_details():
-    return wifi_mod.details()
+def wifi_details(request: Request):
+    return _no_secrets(wifi_mod.details(), request)
 
 
 class WifiUpdateBody(BaseModel):
@@ -355,11 +388,27 @@ def run_automation(auto_id: str):
     raise HTTPException(404, "Automatización no encontrada")
 
 
-@app.get("/", include_in_schema=False)
-@app.get("/index.html", include_in_schema=False)
-def index():
-    # La página lleva ya incrustados los textos y colores personalizados
+UI_DIR = Path(__file__).parent / "ui"
+
+
+def _index():
+    return FileResponse(UI_DIR / "index.html", headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/legacy/", include_in_schema=False)
+def legacy_index():
+    # Interfaz anterior (hasta el corte definitivo): lleva incrustados los textos y colores personalizados
     return ui_custom.index_response()
 
 
-app.mount("/", StaticFiles(directory=Path(__file__).parent / "static", html=True), name="static")
+app.mount("/legacy", StaticFiles(directory=Path(__file__).parent / "static", html=True), name="legacy")
+for _d in ("css", "js", "vendor", "fonts"):
+    app.mount(f"/{_d}", StaticFiles(directory=UI_DIR / _d), name=f"ui-{_d}")
+
+
+@app.get("/{path:path}", include_in_schema=False)
+def spa(path: str):
+    """Cualquier ruta de la interfaz (/dispositivos, /dns/filtrado…) sirve la misma página; ella decide qué pantalla mostrar."""
+    if path.split("/")[0] in ("api", "legacy", "docs", "redoc", "openapi.json") or "." in path.rsplit("/", 1)[-1] and not path.endswith(".html"):
+        raise HTTPException(404, "No encontrado")
+    return _index()
