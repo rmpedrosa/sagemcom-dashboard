@@ -33,7 +33,7 @@ MIN_PASSWORD = 10
 MAX_FAILS = 5               # intentos fallidos seguidos antes de bloquear la cuenta
 SEEDED = [("rodrigo", "Rodrigo"), ("admin", "Administrador de emergencia")]
 PUBLIC_PREFIXES = ("/css/", "/js/", "/vendor/", "/fonts/")
-PUBLIC_PATHS = {"/entrar", "/api/auth/login", "/api/auth/setup"}
+PUBLIC_PATHS = {"/entrar", "/api/auth/login", "/api/auth/setup", "/ca", "/ca/rootCA.pem"}
 
 api = APIRouter(prefix="/api/auth", tags=["acceso"])
 _hasher = PasswordHasher()
@@ -300,6 +300,8 @@ def _host_allowed(host: str) -> bool:
     """Defensa barata contra DNS rebinding: solo se atiende a nombres/IPs propios."""
     name = host.rsplit(":", 1)[0] if not host.startswith("[") else host.split("]")[0].lstrip("[")
     extra = {h.strip().lower() for h in os.environ.get("ALLOWED_HOSTS", "").split(",") if h.strip()}
+    if os.environ.get("PANEL_HOST", "").strip():
+        extra.add(os.environ["PANEL_HOST"].strip().lower())
     if name.lower() in extra or name.lower() == "localhost":
         return True
     try:

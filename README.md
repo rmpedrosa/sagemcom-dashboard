@@ -25,9 +25,31 @@ powershell -ExecutionPolicy Bypass -File crear-accesos.ps1 -Autostart # además,
 "Router Dashboard" ejecuta `iniciar.ps1`: arranca el servidor sin ventana (si no estaba ya en marcha), espera a que
 responda y abre el navegador. "Detener Router Dashboard" ejecuta `detener.ps1`. El registro queda en `data/server.err.log`.
 
-> El servidor no tiene login propio: déjalo en `127.0.0.1`. Si lo abres a la red (`--host 0.0.0.0`),
-> cualquiera en tu LAN podría cambiar la Wi‑Fi, abrir puertos o restablecer el router.
+> Por defecto el servidor solo escucha en `127.0.0.1`. Para abrirlo a la red de casa usa el HTTPS de abajo
+> (con login y permisos); no lo abras con `--host 0.0.0.0` a pelo, sin certificado.
 > Las automatizaciones, horarios de Wi‑Fi, bloqueos temporales y avisos solo funcionan mientras el servidor está encendido.
+
+## HTTPS en la red de casa (`https://router.home`)
+
+Opcional. Para entrar al panel desde otros aparatos de casa, con certificado local de [mkcert](https://github.com/FiloSottile/mkcert)
+(sin dominio ni Internet). Se hace una sola vez, en el PC del panel:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\https-setup.ps1 -Firewall   # -Firewall: como administrador
+```
+
+El script instala mkcert (si falta, tendrás que abrir otra ventana y repetirlo), crea el certificado en `data/certs` y
+deja `PANEL_HOST=router.home` y `PANEL_HTTPS=1` en `.env`. Después:
+
+1. Reinicia el panel (`detener.ps1` + `iniciar.ps1`). Con HTTPS escucha en la red de casa por el puerto 443 (`PANEL_PORT` lo cambia).
+2. Reserva una IP fija para el PC en el router.
+3. Haz que `router.home` apunte a esa IP: reescritura de NextDNS (Ajustes → Reescrituras) o DNS del router.
+4. En cada aparato, abre `https://router.home/ca` e instala el certificado (la página explica cómo en Windows, Mac, Android e iPhone).
+   Escribe `https://` entero la primera vez, o el navegador lo buscará en Google.
+
+La **primera contraseña** de cada cuenta hay que crearla desde el propio PC con `https://localhost` (no con `router.home`,
+que desde el PC llega por la IP de la red y no cuenta como local). La clave de la autoridad (`rootCA-key.pem`) se queda en la
+carpeta de mkcert y nunca sale del PC; solo se publica el certificado público. El certificado caduca en unos 2 años: repite el script.
 
 ## Acceso
 El panel pide usuario y contraseña. Hay dos cuentas de administrador (`rodrigo` y `admin`): la primera vez que entras en cada una eliges su contraseña, **desde el propio PC**. Si la pierdes: `python -m app.auth set-password NOMBRE` en el PC. Detalles en `docs/PLAN-AUTH.md`.

@@ -146,3 +146,11 @@ Modo de diseño: Panel (criterios de la skill `diseno-interfaces`: filas de 32/4
 - `/usuarios/{nombre}/cuenta`: nombre visible, rol, activar/desactivar, pedir cambio de contraseña, restablecer, cerrar sesiones, borrar.
 - Revisión de lo nuevo: los diálogos largos ahora tienen scroll propio y botones fijos abajo (arreglo común a todos); las tablas anchas se desplazan en móvil sin desbordar la página; campos con `name`, sin corrector y con `enterkeyhint`.
 - Solo visible para administradores (el menú lo oculta y la API lo exige).
+
+## 15. Fase 4 — HTTPS (hecho, 21/12/2026)
+- `app/serve.py` (`python -m app.serve`): HTTP local por defecto; con `PANEL_HTTPS=1` escucha en la red (0.0.0.0) con TLS, puerto 443 (`PANEL_PORT`). Si faltan los certificados no arranca (no cae a HTTP en la red). `iniciar.ps1` y `detener.ps1` le preguntan la URL y el puerto (`--url`, `--port`); el reinicio desde la web usa el mismo puerto.
+- `PANEL_HOST` (por defecto nada; `router.home` lo pone el script) se acepta como `Host` además de localhost e IPs privadas.
+- `/ca` y `/ca/rootCA.pem`: páginas públicas con el certificado raíz **público** y cómo instalarlo. Un test comprueba que no sale la clave.
+- `scripts/https-setup.ps1`: instala mkcert, emite el certificado (nombre + IP del PC + localhost) en `data/certs` (ignorado por Git), escribe `.env` y, con `-Firewall`, abre el puerto solo en redes privadas.
+- Cookie `Secure` ya se activa sola con HTTPS. **Sin hacer:** HSTS (tras probar), aviso de caducidad del certificado, y la reescritura `router.home` en NextDNS es manual.
+- **Sin probar en Windows**: los scripts de PowerShell no se han podido ejecutar aquí; el servidor con TLS sí se probó con un certificado de prueba (nombre, `Host` ajeno rechazado, `/ca`).

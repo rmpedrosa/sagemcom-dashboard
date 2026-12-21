@@ -1,12 +1,19 @@
 ﻿# Arranca el dashboard en segundo plano (sin ventana) y abre el navegador.
 # Si ya está en marcha, solo abre el navegador.
 # Con -WaitPid (lo usa el botón "Reiniciar dashboard") espera antes a que termine ese proceso.
-param([int]$Port = 8765, [switch]$NoBrowser, [int]$WaitPid = 0)
+# El puerto y el HTTPS salen de .env (PANEL_HTTPS, PANEL_PORT) mediante `python -m app.serve`;
+# -Port solo se conserva por compatibilidad y se ignora.
+param([int]$Port = 0, [switch]$NoBrowser, [int]$WaitPid = 0)
 
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
-$url = "http://127.0.0.1:$Port"
 $python = Join-Path $root '.venv\Scripts\python.exe'
+$url = 'http://127.0.0.1:8765'
+if (Test-Path $python) {
+    Push-Location $root
+    try { $u = (& $python -m app.serve --url 2>$null | Select-Object -First 1); if ($u) { $url = $u.Trim() } } catch { }
+    Pop-Location
+}
 $data = Join-Path $root 'data'
 $pidFile = Join-Path $data 'server.pid'
 $log = Join-Path $data 'server.log'
@@ -34,7 +41,7 @@ if (-not (Test-Up)) {
     }
     New-Item -ItemType Directory -Force $data | Out-Null
     $p = Start-Process -FilePath $python -WorkingDirectory $root -WindowStyle Hidden -PassThru `
-        -ArgumentList '-m', 'uvicorn', 'app.main:app', '--host', '127.0.0.1', '--port', $Port `
+        -ArgumentList '-m', 'app.serve' `
         -RedirectStandardOutput $log -RedirectStandardError $errLog
     Set-Content -Path $pidFile -Value $p.Id
 

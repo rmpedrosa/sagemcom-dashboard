@@ -17,7 +17,7 @@ from pathlib import Path
 from fastapi import APIRouter, Request
 from pydantic import BaseModel
 
-from . import automations, router
+from . import automations, router, serve
 from .config import settings
 
 log = logging.getLogger(__name__)
@@ -76,8 +76,8 @@ class RestartBody(BaseModel):
 
 
 @api.post("/restart")
-def api_restart(body: RestartBody, request: Request):
+def api_restart(body: RestartBody):
     if not body.confirm:
         raise ValueError("Falta confirmar el reinicio")
-    restart(request.url.port or 8765)
+    restart(serve.port())
     return {"ok": True, "boot_id": BOOT_ID, "message": "Reiniciando el dashboard…"}
