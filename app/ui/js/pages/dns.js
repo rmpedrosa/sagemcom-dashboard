@@ -17,7 +17,47 @@ const pretty = (id) => String(id).replace(/[-_]+/g, " ").replace(/^./, (c) => c.
 const listName = (cat, id) => cat?.blocklists.find((b) => b.id === id)?.name || pretty(id);
 const label = (cat, id) => cat.categories.find((c) => c[0] === id)?.[1] || id;
 const NAMES = { tiktok: "TikTok", youtube: "YouTube", whatsapp: "WhatsApp", netflix: "Netflix", instagram: "Instagram", facebook: "Facebook", snapchat: "Snapchat", twitch: "Twitch", roblox: "Roblox", fortnite: "Fortnite", telegram: "Telegram", discord: "Discord" };
-const cap = (s) => NAMES[s] || s.charAt(0).toUpperCase() + s.slice(1);
+const cap = (s) => NAMES[s] || s.charAt(0).toUpperCase() + s.slice(1).replace(/-/g, " ");
+
+const svc = (cat, id) => cat?.service_names?.[id] || cap(id);
+const TLDS = [["zip", "Archivos .zip (suplantaciones)"], ["mov", "Archivos .mov"], ["xyz", "Baratos y muy usados en spam"], ["top", "Baratos y muy usados en spam"], ["click", "Enlaces de estafa"], ["gdn", ""], ["work", ""], ["loan", "Préstamos fraudulentos"], ["country", ""], ["kim", ""]];
+
+/* Lo que se bloquea o se permite a mano. Las webs llevan punto (tiktok.com); los dominios de primer nivel no (zip). */
+function useDeny() {
+  const res = useApi("/api/dns/lists/deny");
+  const reload = () => invalidate("/api/dns/lists");
+  const add = async (id, msg) => { const r = await act(() => api("/api/dns/lists/deny", { method: "POST", body: { id } }), msg); if (r) reload(); return r; };
+  const tog = (i, v) => act(() => api(`/api/dns/lists/deny/${encodeURIComponent(i.id)}`, { method: "PATCH", body: { active: v } }), "Guardado").then((r) => (reload(), r));
+  const del = async (i) => { if (await act(() => api(`/api/dns/lists/deny/${encodeURIComponent(i.id)}`, { method: "DELETE" }), "Quitado")) reload(); };
+  return { res, add, tog, del };
+}
+
+function DenyTable({ list, tog, del, empty }) {
+  return list.length ? html`<div class="table-wrap"><table class="tbl"><tbody>${list.map((i) => html`<tr key=${i.id}><td class="mono">${i.id.includes(".") ? i.id : "." + i.id}</td>
+    <td style="width:90px"><${Switch} needs="dns.listas" checked=${i.active} onChange=${(v) => tog(i, v)} /></td>
+    <td style="width:40px"><${IconButton} needs="dns.listas" icon="trash" label=${`Quitar ${i.id}`} onClick=${() => del(i)} /></td></tr>`)}</tbody></table></div>` : html`<${Empty} icon="list" title=${empty} />`;
+}
+
+function Webs() {
+  const d = useDeny(), [dom, setDom] = useState("");
+  const go_ = async () => { if (await d.add(dom.trim(), "Web bloqueada")) setDom(""); };
+  return html`<${Panel} title="Webs concretas" desc="Bloquea una web aunque no esté en ninguna categoría. Vale también para sus subdominios." flush>
+    <${Can} a="dns.listas"><div class="row wrap" style="padding:12px 16px;border-bottom:1px solid var(--line)"><div class="search"><${Icon} name="plus" /><input class="input mono" placeholder="ejemplo.com" aria-label="Web que bloquear" value=${dom} onInput=${(e) => setDom(e.target.value)} onKeyDown=${(e) => e.key === "Enter" && dom.trim() && go_()} /></div>
+      <${Button} kind="primary" disabled=${!dom.trim()} onClick=${go_}>Bloquear<//></div><//>
+    <${View} res=${d.res} rows=${3}>${(l) => html`<${DenyTable} list=${l.filter((i) => i.id.includes("."))} tog=${d.tog} del=${d.del} empty="Ninguna web bloqueada a mano" />`}<//>
+    <div class="panel-body muted" style="border-top:1px solid var(--line)">Las webs que permitas a propósito están en Listas → Permitidos y ganan siempre a los bloqueos.</div><//>`;
+}
+
+function Tlds() {
+  const d = useDeny(), [tld, setTld] = useState("");
+  const go_ = async () => { if (await d.add(tld.trim(), "Dominio de primer nivel bloqueado")) setTld(""); };
+  return html`<${Panel} title="Dominios de primer nivel" desc="Bloquea todas las webs que acaben igual, por ejemplo .zip o .xyz" flush>
+    <${View} res=${d.res} rows=${3}>${(l) => { const mine = l.filter((i) => !i.id.includes(".")); const have = new Set(mine.map((i) => i.id)); return html`
+      <${Can} a="dns.listas"><div class="panel-body"><div class="row wrap">${TLDS.filter(([t]) => !have.has(t)).map(([t, why]) => html`<${Button} key=${t} title=${why || ""} onClick=${() => d.add(t, `.${t} bloqueado`)}>+ .${t}<//>`)}</div>
+        <div class="row wrap" style="margin-top:12px"><div class="search"><${Icon} name="plus" /><input class="input mono" placeholder="Otro, por ejemplo: cn" aria-label="Dominio de primer nivel" value=${tld} onInput=${(e) => setTld(e.target.value)} onKeyDown=${(e) => e.key === "Enter" && tld.trim() && go_()} /></div>
+        <${Button} disabled=${!tld.trim()} onClick=${go_}>Bloquear<//></div></div><//>
+      <div style="border-top:1px solid var(--line)"><${DenyTable} list=${mine} tog=${d.tog} del=${d.del} empty="Ninguno bloqueado" /></div>`; }}<//><//>`;
+}
 
 /* ---------- Servidores ---------- */
 function Servidores() {
@@ -61,6 +101,7 @@ function Filtrado() {
       <div class="panel-body" style="border-top:1px solid var(--line)"><b>Rastreadores nativos</b><div class="row wrap" style="margin-top:8px">${(cat.data?.natives || []).map((n) => html`<${Check} needs="dns.editar_ajustes" key=${n.id} label=${n.name} checked=${s.privacy.natives.includes(n.id)}
         onChange=${(v) => setPath("privacy.natives", v ? [...s.privacy.natives, n.id] : s.privacy.natives.filter((x) => x !== n.id))} />`)}</div></div><//></div>
     <div class="stack"><${Panel} title="Seguridad" desc="Protecciones contra amenazas" flush>${Object.entries(SECURITY_LABELS).map(([k, [t, d]]) => html`<${Setting} key=${k} title=${t} desc=${d}><${Sw} s=${s} path=${`security.${k}`} /><//>`)}<//>
+      <${Tlds} />
       <${Panel} title="Rendimiento y página de bloqueo" flush>
         <${Setting} title="Página de bloqueo" desc="Muestra un aviso en lugar de un error al visitar algo bloqueado"><${Sw} s=${s} path="misc.blockPage" /><//>
         <${Setting} title="Caché ampliada"><${Sw} s=${s} path="misc.cacheBoost" /><//>
@@ -73,14 +114,14 @@ function Parental() {
   const act_ = (kind, method, id, body) => act(() => api(`/api/dns/parental/${kind}${id ? `/${id}` : ""}`, { method, body }), "Guardado").then((r) => (invalidate("/api/dns/settings"), r));
   const Block = ({ kind, items, options, title, desc }) => html`<${Panel} title=${title} desc=${desc} flush>
     ${items.length ? html`<div class="table-wrap"><table class="tbl"><thead><tr><th>${kind === "services" ? "Servicio" : "Categoría"}</th><th>Bloqueado</th><th>Solo en ocio</th><th></th></tr></thead><tbody>
-      ${items.map((i) => html`<tr key=${i.id}><td>${kind === "services" ? cap(i.id) : label(cat.data, i.id)}</td>
+      ${items.map((i) => html`<tr key=${i.id}><td>${kind === "services" ? svc(cat.data, i.id) : label(cat.data, i.id)}</td>
         <td><${Switch} needs="dns.editar_ajustes" checked=${i.active} onChange=${(v) => act_(kind, "PATCH", i.id, { active: v })} /></td><td><${Switch} needs="dns.editar_ajustes" checked=${i.recreation} onChange=${(v) => act_(kind, "PATCH", i.id, { recreation: v })} /></td>
         <td style="width:40px"><${IconButton} needs="dns.editar_ajustes" icon="trash" label=${`Quitar ${i.id}`} onClick=${() => act_(kind, "DELETE", i.id)} /></td></tr>`)}</tbody></table></div>` : html`<${Empty} icon="shield" title="Nada bloqueado" />`}
     <${Can} a="dns.editar_ajustes"><div class="panel-body" style="border-top:1px solid var(--line)"><select class="select" aria-label="Añadir" value="" onChange=${(e) => e.target.value && act_(kind, "POST", null, { id: e.target.value })}>
       <option value="">Añadir…</option>${options.filter((o) => !items.some((i) => i.id === o[0])).map((o) => html`<option value=${o[0]}>${o[1]}</option>`)}</select></div><//><//>`;
   return html`<${View} res=${st} rows=${6}>${(s) => !cat.data ? html`<${Skel} />` : html`<div class="cols two"><div class="stack">
-    <${Block} kind="services" items=${s.parental.services} options=${cat.data.services.map((x) => [x, cap(x)])} title="Aplicaciones" desc="Bloquea apps y webs concretas en el perfil" />
-    <${Block} kind="categories" items=${s.parental.categories} options=${cat.data.categories} title="Categorías" desc="Bloquea tipos de contenido" /></div>
+    <${Block} kind="services" items=${s.parental.services} options=${cat.data.services.map((x) => [x, svc(cat.data, x)]).sort((a, b) => a[1].localeCompare(b[1]))} title="Aplicaciones" desc="Bloquea apps y webs concretas en el perfil" />
+    <${Block} kind="categories" items=${s.parental.categories} options=${cat.data.categories} title="Categorías" desc="Bloquea tipos de contenido" /><${Webs} /></div>
     <div class="stack"><${Panel} title="Opciones" flush>
       <${Setting} title="Búsqueda segura" desc="Filtra resultados para adultos en buscadores"><${Sw} s=${s} path="parental.safeSearch" /><//>
       <${Setting} title="Modo restringido de YouTube"><${Sw} s=${s} path="parental.youtubeRestrictedMode" /><//>
@@ -131,10 +172,22 @@ function Registros() {
 }
 
 /* ---------- Perfiles y acceso ---------- */
+function NewProfile() {
+  const [name, setName] = useState("");
+  const create = async () => { if (await act(() => api("/api/dns/profiles", { method: "POST", body: { name: name.trim() } }), "Perfil creado")) { setName(""); invalidate("/api/dns/profiles"); } };
+  return html`<${Can} a="dns.perfiles"><div class="row wrap" style="padding:12px 16px;border-top:1px solid var(--line)"><input class="input" placeholder="Nombre del perfil nuevo" aria-label="Nombre del perfil nuevo" maxlength="255" value=${name} onInput=${(e) => setName(e.target.value)} onKeyDown=${(e) => e.key === "Enter" && name.trim() && create()} />
+    <${Button} kind="primary" disabled=${!name.trim()} onClick=${create}>Crear perfil<//></div><//>`;
+}
+
 function Perfiles() {
+  const remove = async (x) => {
+    const owner = x.role === "owner";
+    if (await ask({ title: owner ? `Borrar el perfil ${x.name}` : `Dejar de usar el perfil ${x.name}`, body: owner ? "Se borra para todos los que lo usen, con sus listas y ajustes. No se puede deshacer." : "Pierdes el acceso. El propietario y los demás siguen con él.", confirm: owner ? "Borrar perfil" : "Dejar el perfil", danger: true })
+      && await act(() => api(`/api/dns/profiles/${x.id}`, { method: "DELETE" }), owner ? "Perfil borrado" : "Perfil dejado")) invalidate("/api/dns/profiles");
+  };
   const p = useApi("/api/dns/profiles"), setup = useApi("/api/dns/setup"), acc = useApi("/api/dns/access");
   return html`<div class="cols two"><div class="stack"><${Panel} title="Perfiles" desc="Cada perfil tiene sus propias reglas" flush><${View} res=${p} rows=${3}>${(l) => html`<div class="divided">${l.map((x) => html`<div class="setting" key=${x.id}><div class="what"><b>${x.name} <${Pill}>${x.id}<//></b>
-      <span>${x.net ? "Lo usa el router por DHCP: toda la red" : "Solo para el móvil y la tablet"}</span></div><div class="ctl"><${Pill}>${x.role === "owner" ? "Propietario" : x.role}<//></div></div>`)}</div>`}<//><//>
+      <span>${x.net ? "Lo usa el router por DHCP: toda la red" : "Solo para el móvil y la tablet"}</span></div><div class="ctl"><${Pill}>${x.role === "owner" ? "Propietario" : x.role}<//>${!x.net && html`<${IconButton} needs="dns.perfiles" icon="trash" label=${`Borrar ${x.name}`} onClick=${() => remove(x)} />`}</div></div>`)}</div>`}<//><${NewProfile} /><//>
     <${Panel} title="IP vinculada" desc="Así NextDNS reconoce tu red sin identificarla en cada consulta"><${View} res=${setup} rows=${2}>${(s) => html`<dl class="kv" style="margin:0"><dt>IP vinculada</dt><dd class="mono">${s.linkedIp?.ip || "—"}</dd><dt>Nombre DDNS</dt><dd class="mono">${s.linkedIp?.ddns || "Ninguno"}</dd></dl>`}<//><//></div>
     <${Panel} title="Acceso compartido" desc="Quién más puede ver o editar este perfil" flush><${View} res=${acc} rows=${3}>${(l) => l.length ? html`<div class="divided">${l.map((a) => html`<div class="setting" key=${a.email}><div class="what"><b>${a.email}</b><span>${a.role === "editor" ? "Puede editar" : "Solo lectura"}</span></div>${a.pending && html`<div class="ctl"><${Pill} tone="warn">Invitación pendiente<//></div>`}</div>`)}</div>` : html`<${Empty} icon="users" title="No compartido con nadie" />`}<//><//></div>`;
 }

@@ -4,6 +4,7 @@ Sin NEXTDNS_API_KEY configurada, todas devuelven 404 y la interfaz usa sus datos
 """
 
 import os
+import re
 import time
 from datetime import datetime
 
@@ -62,6 +63,31 @@ def _status_totals(pid: str, hours: int):
 @api.get("/profiles")
 def get_profiles():
     return profiles()
+
+
+class NewProfile(BaseModel):
+    name: str
+
+
+@api.post("/profiles")
+def create_profile(body: NewProfile):
+    name = body.name.strip()
+    if not 1 <= len(name) <= 255:
+        raise HTTPException(400, "El nombre debe tener entre 1 y 255 caracteres")
+    res = _wrap(lambda: client().post("/profiles", {"name": name})) or {}
+    return {"id": (res.get("data") or {}).get("id"), "name": name}
+
+
+@api.delete("/profiles/{pid}")
+def delete_profile(pid: str):
+    ps = profiles()
+    mine = next((p for p in ps if p["id"] == pid), None)
+    if mine is None:
+        raise HTTPException(404, "No existe ese perfil")
+    if mine["net"]:
+        raise HTTPException(400, "Es el perfil que usa el router: cámbialo antes (NEXTDNS_PROFILE en .env) si quieres borrarlo")
+    _wrap(lambda: client().delete(f"/profiles/{pid}"))
+    return {"ok": True, "left": mine["role"] != "owner"}
 
 
 @api.get("/overview")
@@ -283,10 +309,55 @@ _CATALOG = {
 }
 
 
+_CAT_PATHS = {"blocklists": "/privacy/blocklists", "natives": "/privacy/natives",
+              "services": "/parentalControl/services", "categories": "/parentalControl/categories"}
+_live: dict = {"at": 0.0, "data": None}
+_PRETTY = {"tiktok": "TikTok", "youtube": "YouTube", "whatsapp": "WhatsApp", "onlyfans": "OnlyFans", "roblox": "Roblox", "9gag": "9GAG"}
+
+
+def _pretty(i: str) -> str:
+    return _PRETTY.get(i) or i.replace("-", " ").replace("_", " ").capitalize()
+
+
+def _entries(raw) -> list[dict]:
+    """Elementos de un catálogo de NextDNS (cadenas u objetos con id) como {id, name, desc}."""
+    out = []
+    for r in raw if isinstance(raw, list) else []:
+        if isinstance(r, str) and r:
+            out.append({"id": r, "name": "", "desc": ""})
+        elif isinstance(r, dict) and isinstance(r.get("id"), str) and r["id"]:
+            out.append({"id": r["id"], "name": str(r.get("name") or r.get("title") or ""),
+                        "desc": str(r.get("description") or r.get("desc") or "")})
+    return out
+
+
+def _live_catalog() -> dict | None:
+    """El catálogo real de NextDNS (las rutas sin perfil), guardado una hora. None si no se puede leer."""
+    if _live["data"] is not None and time.time() - _live["at"] < 3600:
+        return _live["data"]
+    got = {}
+    for key, path in _CAT_PATHS.items():
+        try:
+            got[key] = _entries(client().get(path))
+        except (NextDnsError, HTTPException):
+            got[key] = []
+    data = got if any(got.values()) else None
+    _live.update(at=time.time(), data=data)
+    return data
+
+
 @api.get("/catalog")
 def catalog():
     net_profile()  # mismo requisito que el resto: NextDNS configurado
-    return _CATALOG
+    live = _live_catalog() or {}
+    cats_es = dict(_CATALOG["categories"])
+    out = {"source": "nextdns" if live else "local",
+           "blocklists": [{"id": e["id"], "name": e["name"] or _pretty(e["id"]), "desc": e["desc"]} for e in live.get("blocklists", [])] or _CATALOG["blocklists"],
+           "natives": [{"id": e["id"], "name": e["name"] or _pretty(e["id"])} for e in live.get("natives", [])] or _CATALOG["natives"],
+           "services": [e["id"] for e in live.get("services", [])] or _CATALOG["services"],
+           "service_names": {e["id"]: e["name"] for e in live.get("services", []) if e["name"]},
+           "categories": [[e["id"], cats_es.get(e["id"]) or e["name"] or _pretty(e["id"])] for e in live.get("categories", [])] or [list(c) for c in _CATALOG["categories"]]}
+    return out
 
 
 # ---- listas y nombres ----------------------------------------------------------------------
@@ -312,10 +383,26 @@ def get_list(which: str):
     return [{"id": r["id"], "active": r.get("active", True)} for r in (_wrap(lambda: client().get(f"/profiles/{pid}/{_list(which)}")) or [])]
 
 
+_DOMAIN = re.compile(r"^(?:[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?\.)*[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$")
+
+
+def _clean_domain(raw: str) -> str:
+    """Un dominio o un dominio de primer nivel («zip») en minúsculas, sin punto ni comodín delante."""
+    d = raw.strip().lower().removeprefix("*.").lstrip(".")
+    d = d.removeprefix("http://").removeprefix("https://").split("/")[0]
+    try:
+        d = d.encode("idna").decode("ascii")  # los nombres con eñes, acentos… van en punycode
+    except UnicodeError:
+        pass
+    if not d or len(d) > 253 or not _DOMAIN.match(d):
+        raise HTTPException(400, f"«{raw.strip()}» no parece un dominio válido")
+    return d
+
+
 @api.post("/lists/{which}")
 def add_item(which: str, body: ItemBody):
     pid = net_profile()
-    _wrap(lambda: client().post(f"/profiles/{pid}/{_list(which)}", {"id": body.id.strip().lower(), "active": body.active}))
+    _wrap(lambda: client().post(f"/profiles/{pid}/{_list(which)}", {"id": _clean_domain(body.id), "active": body.active}))
     return {"ok": True}
 
 

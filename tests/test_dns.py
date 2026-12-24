@@ -149,3 +149,41 @@ def test_catalog_and_parental_routes_exist(client, fake):
     assert ("PATCH", "/profiles/abc123/parentalControl/categories/gambling", {"recreation": True}) in fake.calls
     assert client.delete("/api/dns/parental/services/tiktok").status_code == 200
     assert client.post("/api/dns/parental/otra", json={"id": "x"}).status_code == 404
+
+
+def test_catalog_uses_nextdns_when_it_answers_and_falls_back_when_not(client, fake, monkeypatch):
+    dns._live.update(at=0.0, data=None)
+    d = client.get("/api/dns/catalog").json()
+    assert d["source"] == "local" and "tiktok" in d["services"]          # el Fake no devuelve catálogo
+    real = {"/privacy/blocklists": [{"id": "oisd", "name": "OISD", "description": "x"}], "/privacy/natives": [{"id": "apple"}],
+            "/parentalControl/services": [{"id": "tiktok", "name": "TikTok"}, {"id": "bereal", "name": "BeReal"}],
+            "/parentalControl/categories": [{"id": "porn", "name": "Porn"}, {"id": "ai-chat", "name": "AI chat"}]}
+    orig = fake.get
+    monkeypatch.setattr(fake, "get", lambda path, **p: real[path] if path in real else orig(path, **p))
+    dns._live.update(at=0.0, data=None)
+    d = client.get("/api/dns/catalog").json()
+    assert d["source"] == "nextdns" and d["services"] == ["tiktok", "bereal"] and d["service_names"]["bereal"] == "BeReal"
+    assert ["porn", "Contenido adulto"] in d["categories"] and ["ai-chat", "AI chat"] in d["categories"]
+    assert d["blocklists"][0]["name"] == "OISD" and d["natives"][0]["name"] == "Apple"
+    dns._live.update(at=0.0, data=None)
+
+
+def test_domains_and_tlds_are_cleaned_before_going_to_nextdns(client, fake):
+    for raw, sent in ((" Ejemplo.COM ", "ejemplo.com"), (".zip", "zip"), ("*.tiktok.com", "tiktok.com"), ("https://x.example/ruta", "x.example"), ("ñandú.es", "xn--and-6ma2c.es")):
+        assert client.post("/api/dns/lists/deny", json={"id": raw}).status_code == 200
+        assert fake.calls[-1] == ("POST", "/profiles/abc123/denylist", {"id": sent, "active": True})
+    n = sum(c[0] == "POST" for c in fake.calls)
+    for bad in ("", "con espacios.com", "a..b", "-malo.com"):
+        assert client.post("/api/dns/lists/deny", json={"id": bad}).status_code == 400
+    assert sum(c[0] == "POST" for c in fake.calls) == n          # nada inválido llega a NextDNS
+
+
+def test_create_and_delete_profiles(client, fake, monkeypatch):
+    monkeypatch.setattr(fake, "post", lambda path, body: (fake.calls.append(("POST", path, body)), {"data": {"id": "zzz999"}})[1])
+    assert client.post("/api/dns/profiles", json={"name": "  Lorenzo "}).json() == {"id": "zzz999", "name": "Lorenzo"}
+    assert fake.calls[-1] == ("POST", "/profiles", {"name": "Lorenzo"})
+    assert client.post("/api/dns/profiles", json={"name": "  "}).status_code == 400
+    assert client.delete("/api/dns/profiles/abc123").status_code == 400      # es el del router
+    assert client.delete("/api/dns/profiles/nope").status_code == 404
+    assert client.delete("/api/dns/profiles/def456").json()["ok"] is True
+    assert fake.calls[-1] == ("DELETE", "/profiles/def456")

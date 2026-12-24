@@ -35,6 +35,7 @@ Riesgo: 🟢 lectura sin datos sensibles · 🟡 escribe o ve datos personales �
 | `dns.editar_ajustes` | PATCH `/dns/settings` | T | 🟡 |
 | `dns.listas` | POST/PATCH/DELETE `/dns/lists/*` | T | 🟡 |
 | `dns.reescrituras` | POST/DELETE `/dns/rewrites` | T | 🔴 (redirige nombres) |
+| `dns.perfiles` | POST `/dns/profiles`, DELETE `/dns/profiles/{id}` (no deja borrar el perfil que usa el router) | T | 🔴 |
 | `red.dns` | PUT `/api/network/dns` (DNS que reparte el router) | T | 🔴 |
 
 ## Wi-Fi
