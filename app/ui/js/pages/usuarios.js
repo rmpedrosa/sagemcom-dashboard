@@ -16,9 +16,50 @@ const genPassword = () => {
   return Array.from(crypto.getRandomValues(new Uint32Array(14)), (n) => abc[n % abc.length]).join("");
 };
 
+/* ---------- política de contraseñas ---------- */
+const POLICY_CHECKS = [
+  ["require_upper", "Obligar a usar una mayúscula"], ["require_lower", "Obligar a usar una minúscula"],
+  ["require_digit", "Obligar a usar un número"], ["require_symbol", "Obligar a usar un símbolo"],
+  ["forbid_username", "Rechazar contraseñas que contengan el nombre de usuario"], ["forbid_common", "Rechazar contraseñas muy comunes (password123, 123456789…)"],
+];
+
+function PasswordPolicy() {
+  const res = useApi("/api/users/policy");
+  const [draft, setDraft] = useState(null);
+  const [busy, setBusy] = useState(false);
+  return html`<${View} res=${res} skeleton=${html`<${Skel} rows=${6} />`}>${(d) => {
+    const v = draft || d.policy, lim = d.limits;
+    const set = (k, val) => setDraft({ ...v, [k]: val });
+    const num = (k, label, hint, unit) => html`<${Field} label=${label} hint=${hint}>
+      <span class="row"><input class="input" type="number" inputmode="numeric" style="width:96px" min=${lim[k][0]} max=${lim[k][1]} value=${v[k]}
+        onInput=${(e) => set(k, e.target.value === "" ? "" : Number(e.target.value))} /> <span class="muted">${unit}</span></span><//>`;
+    const valid = Object.keys(lim).every((k) => Number.isInteger(v[k]) && v[k] >= lim[k][0] && v[k] <= lim[k][1]);
+    const dirty = !!draft && JSON.stringify(draft) !== JSON.stringify(d.policy);
+    const save = async () => {
+      setBusy(true);
+      const r = await act(() => call("/api/users/policy", "PUT", draft), "Política guardada");
+      setBusy(false);
+      if (r) { setDraft(null); invalidate("/api/users/policy"); invalidate("/api/auth/policy"); }
+    };
+    return html`<${Panel} title="Política de contraseñas" desc="Se aplica al crear usuarios, restablecer y cambiar contraseñas. Las que ya existen no se tocan hasta que se cambien.">
+      <div class="stack">
+        ${num("min_length", "Longitud mínima", `Entre ${lim.min_length[0]} y ${lim.min_length[1]}. Más larga es mejor que más rara.`, "caracteres")}
+        <div class="stack">${POLICY_CHECKS.map(([k, label]) => html`<${Check} key=${k} label=${label} checked=${v[k]} onChange=${(c) => set(k, c)} />`)}</div>
+        ${num("max_age_days", "Caducidad", "0 = no caduca. Al cumplirse, la próxima vez que entre tendrá que elegir otra.", "días")}
+        ${num("max_attempts", "Intentos fallidos antes de bloquear", `Entre ${lim.max_attempts[0]} y ${lim.max_attempts[1]}. La cuenta se bloquea unos minutos, no para siempre.`, "intentos")}
+        ${v.min_length < 10 && html`<${Banner} tone="warn">Menos de 10 caracteres se adivina mucho más rápido. El panel puede abrirse a toda la red de casa.<//>`}
+        <div class="row"><${Button} kind="primary" busy=${busy} disabled=${!dirty || !valid} onClick=${save}>Guardar<//>
+          <${Button} disabled=${!dirty && JSON.stringify(v) === JSON.stringify(d.defaults)} onClick=${() => setDraft({ ...d.defaults })}>Valores recomendados<//>
+          ${dirty && html`<${Button} onClick=${() => setDraft(null)}>Descartar<//>`}</div>
+      </div><//>`;
+  }}<//>`;
+}
+
 /* ---------- lista ---------- */
 function PasswordField({ value, onChange, label = "Contraseña provisional" }) {
-  return html`<${Field} label=${label} hint="Mínimo 10 caracteres. Tendrá que cambiarla al entrar.">
+  const pol = useApi("/api/auth/policy");
+  const rules = pol.data?.rules?.join(" · ") || "Mínimo 10 caracteres";
+  return html`<${Field} label=${label} hint=${`${rules}. Tendrá que cambiarla al entrar.`}>
     <span class="row"><input class="input mono" name="provisional" autocomplete="off" spellcheck="false" value=${value} onInput=${(e) => onChange(e.target.value)} />
       <${Button} onClick=${() => onChange(genPassword())}>Generar<//>
       <${IconButton} icon="copy" label="Copiar contraseña" disabled=${!value} onClick=${() => navigator.clipboard?.writeText(value).then(() => toast("Contraseña copiada"))} /></span><//>`;
@@ -34,7 +75,7 @@ function NewUser({ onClose }) {
     const r = await act(() => call("/api/users", "POST", body), "Usuario creado");
     if (r) { reload(); onClose(); go(`usuarios/${f.name}/permisos`); }
   };
-  return html`<${Dialog} title="Nuevo usuario" onClose=${onClose} actions=${html`<${Button} onClick=${onClose}>Cancelar<//><${Button} kind="primary" disabled=${!okName || f.password.length < 10} onClick=${save}>Crear usuario<//>`}>
+  return html`<${Dialog} title="Nuevo usuario" onClose=${onClose} actions=${html`<${Button} onClick=${onClose}>Cancelar<//><${Button} kind="primary" disabled=${!okName || !f.password} onClick=${save}>Crear usuario<//>`}>
     <${Field} label="Nombre de usuario" error=${f.name && !okName && "Entre 2 y 32 letras minúsculas, números, punto, guion o guion bajo"}><input class="input" name="username" autofocus autocomplete="off" spellcheck="false" autocapitalize="none" value=${f.name} onInput=${set("name")} /><//>
     <${Field} label="Nombre visible" hint="Como aparecerá en el panel (opcional)"><input class="input" name="display" autocomplete="off" value=${f.display} onInput=${set("display")} /><//>
     <${PasswordField} value=${f.password} onChange=${(v) => setF((s) => ({ ...s, password: v }))} />
@@ -49,7 +90,7 @@ function NewUser({ onClose }) {
 function ResetDialog({ u, onClose }) {
   const [pw, setPw] = useState(genPassword());
   const save = async () => { if (await act(() => call(`/api/users/${u.name}/password`, "POST", { password: pw }), "Contraseña restablecida")) { reload(); onClose(); } };
-  return html`<${Dialog} title=${`Restablecer la contraseña de ${u.display}`} onClose=${onClose} actions=${html`<${Button} onClick=${onClose}>Cancelar<//><${Button} kind="primary" disabled=${pw.length < 10} onClick=${save}>Restablecer<//>`}>
+  return html`<${Dialog} title=${`Restablecer la contraseña de ${u.display}`} onClose=${onClose} actions=${html`<${Button} onClick=${onClose}>Cancelar<//><${Button} kind="primary" disabled=${!pw} onClick=${save}>Restablecer<//>`}>
     <p class="muted" style="margin:0">Se cerrarán sus sesiones abiertas y tendrá que elegir una contraseña nueva al entrar.</p>
     <${PasswordField} label="Contraseña provisional" value=${pw} onChange=${setPw} /><//>`;
 }
@@ -239,8 +280,9 @@ function UserPage({ name, tab }) {
 
 export default function Usuarios({ route }) {
   if (route.sub) return html`<${UserPage} name=${route.sub} tab=${route.rest[0]} />`;
-  const tab = route.query.get("v") === "registro" ? "registro" : "usuarios";
+  const v = route.query.get("v");
+  const tab = v === "registro" || v === "contrasenas" ? v : "usuarios";
   return html`<${PageHead} title="Usuarios" desc="Quién puede entrar al panel y qué puede hacer." />
-    <div style="margin-bottom:16px"><${Tabs} tabs=${[{ id: "usuarios", label: "Usuarios" }, { id: "registro", label: "Registro" }]} value=${tab} onChange=${(id) => go(id === "registro" ? "usuarios?v=registro" : "usuarios")} /></div>
-    ${tab === "registro" ? html`<${Audit} />` : html`<${UserList} />`}`;
+    <div style="margin-bottom:16px"><${Tabs} tabs=${[{ id: "usuarios", label: "Usuarios" }, { id: "contrasenas", label: "Contraseñas" }, { id: "registro", label: "Registro" }]} value=${tab} onChange=${(id) => go(id === "usuarios" ? "usuarios" : `usuarios?v=${id}`)} /></div>
+    ${tab === "registro" ? html`<${Audit} />` : tab === "contrasenas" ? html`<${PasswordPolicy} />` : html`<${UserList} />`}`;
 }

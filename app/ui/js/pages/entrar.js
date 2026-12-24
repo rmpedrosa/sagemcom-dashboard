@@ -31,7 +31,7 @@ export default function Entrar({ next }) {
   return html`<main class="login" id="main">
     <form class="panel login-card" onSubmit=${submit}>
       <div class="login-brand"><${Icon} name="logo" size=${28} /><h1>${setup ? "Elige tu contraseña" : "Entrar al panel"}</h1></div>
-      ${setup && html`<${Banner} tone="info">Es la primera vez que entra esta cuenta. Elige una contraseña de al menos 10 caracteres.<//>`}
+      ${setup && html`<${Banner} tone="info">Es la primera vez que entra esta cuenta. Elige una contraseña nueva; si no cumple las reglas, te diré cuál falla.<//>`}
       <${Field} label="Usuario"><input class="input" name="username" autofocus autocomplete="username" autocapitalize="none" spellcheck="false" enterkeyhint="next" value=${v.name} onInput=${set("name")} disabled=${setup} /><//>
       <${Field} label=${setup ? "Contraseña nueva" : "Contraseña"}><${PasswordInput} class="input" name="password" spellcheck="false" enterkeyhint=${setup ? "next" : "go"} autocomplete=${setup ? "new-password" : "current-password"} value=${v.password} onInput=${set("password")} /><//>
       ${setup && html`<${Field} label="Repite la contraseña"><${PasswordInput} class="input" name="password-repeat" spellcheck="false" enterkeyhint="go" autocomplete="new-password" value=${v.again} onInput=${set("again")} /><//>`}

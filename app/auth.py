@@ -9,6 +9,7 @@ desde el propio PC (127.0.0.1). Recuperación sin correo: `python -m app.auth se
 """
 
 import hashlib
+import json
 import ipaddress
 import os
 import secrets
@@ -29,8 +30,20 @@ from .history import _db
 COOKIE = "sid"
 IDLE = 12 * 3600            # sesión normal: caduca tras 12 h sin usar
 IDLE_REMEMBER = 30 * 86400  # «recordarme»
-MIN_PASSWORD = 10
-MAX_FAILS = 5               # intentos fallidos seguidos antes de bloquear la cuenta
+# Política de contraseñas por defecto; el administrador la cambia en Usuarios → Contraseñas.
+POLICY_DEFAULTS = {
+    "min_length": 10, "require_upper": False, "require_lower": False, "require_digit": False, "require_symbol": False,
+    "forbid_username": True, "forbid_common": True,
+    "max_age_days": 0,       # 0 = no caduca
+    "max_attempts": 5,       # intentos fallidos seguidos antes de bloquear la cuenta unos minutos
+}
+POLICY_LIMITS = {"min_length": (8, 64), "max_age_days": (0, 730), "max_attempts": (3, 10)}
+COMMON = {
+    "password", "contrasena", "contraseña", "123456789", "1234567890", "12345678910", "qwertyuiop", "qwerty123", "qwerty1234", "abc123456",
+    "iloveyou", "letmein123", "welcome123", "admin12345", "administrator", "passw0rd", "password1", "password12", "password123",
+    "contrasena1", "contrasena123", "123456abc", "1q2w3e4r5t", "1qaz2wsx3edc", "monkey1234", "football123", "baseball123", "dragon1234",
+    "picture1", "sagemcom123", "router12345", "wifi123456", "mimovil123", "mivida1234", "yoigo12345", "masmovil123",
+}
 SEEDED = [("rodrigo", "Rodrigo"), ("admin", "Administrador de emergencia")]
 PUBLIC_PREFIXES = ("/css/", "/js/", "/vendor/", "/fonts/")
 PUBLIC_PATHS = {"/entrar", "/api/auth/login", "/api/auth/setup", "/ca", "/ca/rootCA.pem"}
@@ -43,6 +56,7 @@ _ip_fails: dict[str, list[float]] = {}
 _ip_lock = threading.Lock()
 
 SCHEMA = """
+CREATE TABLE IF NOT EXISTS auth_settings (key TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE IF NOT EXISTS users (
     id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE NOT NULL, display TEXT, role TEXT DEFAULT 'admin',
     pw_hash TEXT, disabled INTEGER DEFAULT 0, must_change INTEGER DEFAULT 0, failed INTEGER DEFAULT 0,
@@ -60,6 +74,8 @@ def enabled() -> bool:
 def init():
     with _db() as db:
         db.executescript(SCHEMA)
+        if "pw_changed" not in {r[1] for r in db.execute("PRAGMA table_info(users)")}:
+            db.execute("ALTER TABLE users ADD COLUMN pw_changed REAL")
         if not db.execute("SELECT 1 FROM users LIMIT 1").fetchone():
             for name, display in SEEDED:
                 db.execute("INSERT INTO users (name, display, role, created) VALUES (?,?,?,?)",
@@ -76,11 +92,81 @@ def _ensure():
 
 # ---- usuarios y contraseñas ------------------------------------------------------------------
 
+def policy() -> dict:
+    """La política vigente: lo guardado, completado con los valores por defecto y dentro de los límites."""
+    _ensure()
+    with _db() as db:
+        row = db.execute("SELECT value FROM auth_settings WHERE key = 'policy'").fetchone()
+    try:
+        saved = json.loads(row[0]) if row else {}
+    except ValueError:
+        saved = {}
+    return _clean_policy({**POLICY_DEFAULTS, **(saved if isinstance(saved, dict) else {})})
+
+
+def _clean_policy(raw: dict) -> dict:
+    out = {}
+    for k, default in POLICY_DEFAULTS.items():
+        v = raw.get(k, default)
+        if isinstance(default, bool):
+            out[k] = bool(v)
+        else:
+            lo, hi = POLICY_LIMITS[k]
+            try:
+                out[k] = max(lo, min(hi, int(v)))
+            except (TypeError, ValueError):
+                out[k] = default
+    return out
+
+
+def save_policy(new: dict) -> dict:
+    unknown = set(new) - set(POLICY_DEFAULTS)
+    if unknown:
+        raise ValueError("Ajuste desconocido: " + ", ".join(sorted(unknown)))
+    for k, (lo, hi) in POLICY_LIMITS.items():
+        if k in new and not (isinstance(new[k], int) and not isinstance(new[k], bool) and lo <= new[k] <= hi):
+            raise ValueError(f"«{k}» debe ser un número entre {lo} y {hi}")
+    merged = _clean_policy({**policy(), **new})
+    with _db() as db:
+        db.execute("INSERT INTO auth_settings (key, value) VALUES ('policy', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                   (json.dumps(merged),))
+    return merged
+
+
+def policy_rules(p: dict | None = None) -> list[str]:
+    """Las reglas en palabras, para enseñarlas junto a los campos de contraseña."""
+    p = p or policy()
+    rules = [f"Al menos {p['min_length']} caracteres"]
+    for key, text in (("require_upper", "una mayúscula"), ("require_lower", "una minúscula"), ("require_digit", "un número"), ("require_symbol", "un símbolo")):
+        if p[key]:
+            rules.append("Lleva " + text)
+    if p["forbid_username"]:
+        rules.append("No contiene el nombre de usuario")
+    if p["forbid_common"]:
+        rules.append("No es una contraseña muy común")
+    return rules
+
+
 def check_password_rules(name: str, password: str):
-    if len(password) < MIN_PASSWORD:
-        raise ValueError(f"La contraseña necesita al menos {MIN_PASSWORD} caracteres")
-    if password.lower() == name.lower():
-        raise ValueError("La contraseña no puede ser igual que el nombre de usuario")
+    p = policy()
+    problems = []
+    if len(password) < p["min_length"]:
+        problems.append(f"al menos {p['min_length']} caracteres")
+    if p["require_upper"] and not any(c.isupper() for c in password):
+        problems.append("una mayúscula")
+    if p["require_lower"] and not any(c.islower() for c in password):
+        problems.append("una minúscula")
+    if p["require_digit"] and not any(c.isdigit() for c in password):
+        problems.append("un número")
+    if p["require_symbol"] and not any(not c.isalnum() and not c.isspace() for c in password):
+        problems.append("un símbolo")
+    if problems:
+        raise ValueError("La contraseña necesita " + ", ".join(problems))
+    low, who = password.lower(), name.strip().lower()
+    if p["forbid_username"] and who and (low == who or (len(who) >= 3 and who in low)):
+        raise ValueError("La contraseña no puede contener el nombre de usuario")
+    if p["forbid_common"] and (low in COMMON or len(set(low)) <= 2):
+        raise ValueError("Esa contraseña es demasiado común: elige otra")
 
 
 def _user(name: str):
@@ -95,8 +181,8 @@ def set_password(name: str, password: str, must_change: bool = False):
         raise LookupError(f"No existe el usuario «{name}»")
     check_password_rules(u["name"], password)
     with _db() as db:
-        db.execute("UPDATE users SET pw_hash=?, must_change=?, failed=0, locked_until=0 WHERE id=?",
-                   (_hasher.hash(password), int(must_change), u["id"]))
+        db.execute("UPDATE users SET pw_hash=?, must_change=?, failed=0, locked_until=0, pw_changed=? WHERE id=?",
+                   (_hasher.hash(password), int(must_change), time.time(), u["id"]))
         db.execute("DELETE FROM sessions WHERE user_id = ?", (u["id"],))  # cierra las sesiones abiertas
 
 
@@ -173,7 +259,8 @@ def _ip_fail(ip: str):
 
 def _register_failure(u):
     n = u["failed"] + 1
-    lock = time.time() + min(900, 30 * 2 ** (n - MAX_FAILS)) if n >= MAX_FAILS else 0
+    limit = policy()["max_attempts"]
+    lock = time.time() + min(900, 30 * 2 ** (n - limit)) if n >= limit else 0
     with _db() as db:
         db.execute("UPDATE users SET failed=?, locked_until=? WHERE id=?", (n, lock, u["id"]))
 
@@ -226,8 +313,15 @@ def login(body: Login, request: Request):
         if u:
             _register_failure(u)
         return _fail(401, "Usuario o contraseña incorrectos")
+    age = policy()["max_age_days"]  # se lee antes de abrir la escritura (dos conexiones a la vez se bloquean)
     with _db() as db:
         db.execute("UPDATE users SET failed=0, locked_until=0, last_login=? WHERE id=?", (time.time(), u["id"]))
+        # Caducidad: pasado el plazo, hay que elegir otra al entrar. Las cuentas antiguas empiezan a contar hoy.
+        if u["pw_changed"] is None:
+            db.execute("UPDATE users SET pw_changed=? WHERE id=?", (time.time(), u["id"]))
+        elif age and time.time() - u["pw_changed"] > age * 86400:
+            db.execute("UPDATE users SET must_change=1 WHERE id=?", (u["id"],))
+    u = _user(body.name)
     if _hasher.check_needs_rehash(u["pw_hash"]):
         set_password(u["name"], body.password, bool(u["must_change"]))
     token = create_session(u["id"], request, body.remember)
@@ -264,6 +358,13 @@ def me(request: Request):
     from . import perms
     can = {a: perms.can_any(u, a) for a in perms.ACTIONS}
     return {"user": _public_user(u), "auth": True, "can": can}
+
+
+@api.get("/policy")
+def password_policy(request: Request):
+    """Las reglas vigentes, para mostrarlas al elegir una contraseña."""
+    p = policy()
+    return {"min_length": p["min_length"], "rules": policy_rules(p)}
 
 
 @api.post("/logout")

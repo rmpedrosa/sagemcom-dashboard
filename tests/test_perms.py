@@ -184,3 +184,15 @@ def test_optimize_needs_permission_and_is_audited_as_placebo(env):
     with _db() as db:
         rows = [r[0] for r in db.execute("SELECT action FROM audit WHERE user = 'nieto'")]
     assert any(a.startswith("placebo: optimizar conexión") for a in rows)
+
+
+def test_password_policy_is_admin_only(env):
+    admin, _ = env
+    c = new_user(admin, "curiosa", grants=[])
+    assert c.get("/api/users/policy").status_code == 403
+    assert c.put("/api/users/policy", json={"min_length": 8}).status_code == 403
+    assert c.get("/api/auth/policy").status_code == 200            # las reglas sí las ve cualquiera con sesión
+    assert admin.put("/api/users/policy", json={"min_length": 12}).status_code == 200
+    assert c.get("/api/auth/policy").json()["min_length"] == 12
+    assert admin.put("/api/users/policy", json={"min_length": 2}).status_code == 400
+    admin.put("/api/users/policy", json={"min_length": 10})

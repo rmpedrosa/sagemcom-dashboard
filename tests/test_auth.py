@@ -1,3 +1,5 @@
+import time
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -60,7 +62,7 @@ def test_gate_blocks_api_and_redirects_pages(client):
 def test_wrong_password_is_generic_and_locks_account(client):
     setup(client)
     client.cookies.clear()
-    for _ in range(auth.MAX_FAILS):
+    for _ in range(auth.policy()["max_attempts"]):
         assert client.post("/api/auth/login", json={"name": "rodrigo", "password": "mal"}).status_code == 401
     r = client.post("/api/auth/login", json={"name": "rodrigo", "password": PW})
     assert r.status_code == 429  # bloqueada aunque ahora acierte
@@ -110,3 +112,51 @@ def test_every_route_is_behind_the_gate(client):
         if isinstance(r, APIRoute) and r.path.startswith("/api/") and r.path not in public and "{" not in r.path:
             method = sorted(r.methods - {"HEAD"})[0]
             assert client.request(method, r.path, json={}).status_code == 401, f"{method} {r.path} sin protección"
+
+
+# ---- política de contraseñas configurable ------------------------------------------------------
+
+def test_policy_defaults_and_rules(client):
+    p = auth.policy()
+    assert p["min_length"] == 10 and p["forbid_username"] and p["forbid_common"] and p["max_age_days"] == 0
+    with pytest.raises(ValueError, match="10 caracteres"):
+        auth.check_password_rules("ana", "corta1")
+    with pytest.raises(ValueError, match="nombre de usuario"):
+        auth.check_password_rules("lorenzo", "mi-lorenzo-2026")
+    with pytest.raises(ValueError, match="común"):
+        auth.check_password_rules("ana", "password123")
+    auth.check_password_rules("ana", "una-clave-larga-93")
+
+
+def test_policy_can_be_tightened_and_relaxed(client):
+    try:
+        auth.save_policy({"min_length": 14, "require_upper": True, "require_digit": True, "require_symbol": True})
+        for bad, word in (("abcdefghijklmnop1!", "mayúscula"), ("ABCDEFGHIJKLMNOP!", "número"), ("ABCDEFGHIJKLMNOP1", "símbolo"), ("Abc1!", "14 caracteres")):
+            with pytest.raises(ValueError, match=word):
+                auth.check_password_rules("ana", bad)
+        auth.check_password_rules("ana", "Una-Clave-Larga-9")
+        auth.save_policy({"min_length": 8, "require_upper": False, "require_digit": False, "require_symbol": False, "forbid_common": False})
+        auth.check_password_rules("ana", "password123")
+    finally:
+        auth.save_policy(auth.POLICY_DEFAULTS)
+
+
+def test_policy_validation_and_api_is_admin_only(client):
+    for bad in ({"min_length": 3}, {"min_length": 500}, {"max_attempts": 1}, {"nada": 1}):
+        with pytest.raises(ValueError):
+            auth.save_policy(bad)
+    assert auth.policy()["min_length"] == 10
+
+
+def test_expiry_forces_a_change_at_login(client):
+    from app.history import _db
+    try:
+        assert setup(client).status_code == 200
+        auth.save_policy({"max_age_days": 30})
+        u = auth._user("rodrigo")
+        with _db() as db:
+            db.execute("UPDATE users SET pw_changed = ?, must_change = 0 WHERE id = ?", (time.time() - 31 * 86400, u["id"]))
+        r = client.post("/api/auth/login", json={"name": "rodrigo", "password": PW})
+        assert r.status_code == 200 and r.json()["user"]["must_change"] is True
+    finally:
+        auth.save_policy(auth.POLICY_DEFAULTS)

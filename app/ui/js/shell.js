@@ -60,6 +60,8 @@ export function Topbar() {
 export function Account() {
   const s = ui.use();
   const me = useApi("/api/auth/me", { enabled: s.account });
+  const pol = useApi("/api/auth/policy", { enabled: s.account && me.data?.auth !== false });
+  const rules = pol.data?.rules?.join(" · ") || "Al menos 10 caracteres";
   const [v, setV] = useState({ current: "", next: "", again: "" });
   const [err, setErr] = useState("");
   if (!s.account) return null;
@@ -83,7 +85,7 @@ export function Account() {
     ${me.data?.auth === false ? html`<${Banner} tone="warn">El acceso con contraseña está desactivado (AUTH_DISABLED).<//>` : html`
       <b>Cambiar contraseña</b>
       <${Field} label="Contraseña actual"><${PasswordInput} class="input" autocomplete="current-password" value=${v.current} onInput=${set("current")} /><//>
-      <${Field} label="Contraseña nueva" hint="Al menos 10 caracteres"><${PasswordInput} class="input" autocomplete="new-password" value=${v.next} onInput=${set("next")} /><//>
+      <${Field} label="Contraseña nueva" hint=${rules}><${PasswordInput} class="input" autocomplete="new-password" value=${v.next} onInput=${set("next")} /><//>
       <${Field} label="Repite la nueva" error=${err}><${PasswordInput} class="input" autocomplete="new-password" value=${v.again} onInput=${set("again")} /><//>
       <div><${Button} kind="primary" disabled=${!v.current || !v.next} onClick=${change}>Cambiar contraseña<//></div>`}
   <//>`;

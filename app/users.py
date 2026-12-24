@@ -1,5 +1,6 @@
 """Administración de usuarios y permisos (solo administradores; lo que no está en perms.RULES lo es)."""
 
+import json
 import time
 
 from fastapi import APIRouter, Request
@@ -58,6 +59,31 @@ def list_users():
     auth._ensure()
     with _db() as db:
         return [_public(u) for u in db.execute("SELECT * FROM users ORDER BY id")]
+
+
+class PolicyBody(BaseModel):
+    min_length: int | None = None
+    require_upper: bool | None = None
+    require_lower: bool | None = None
+    require_digit: bool | None = None
+    require_symbol: bool | None = None
+    forbid_username: bool | None = None
+    forbid_common: bool | None = None
+    max_age_days: int | None = None
+    max_attempts: int | None = None
+
+
+@api.get("/policy")
+def get_policy():
+    return {"policy": auth.policy(), "rules": auth.policy_rules(), "defaults": auth.POLICY_DEFAULTS,
+            "limits": {k: list(v) for k, v in auth.POLICY_LIMITS.items()}}
+
+
+@api.put("/policy")
+def put_policy(body: PolicyBody, request: Request):
+    new = auth.save_policy(body.model_dump(exclude_none=True))
+    perms.audit(_who(request), "usuario.politica_contraseñas", json.dumps(new, sort_keys=True), ip=auth._client_ip(request))
+    return {"policy": new, "rules": auth.policy_rules(new)}
 
 
 @api.get("/actions")
